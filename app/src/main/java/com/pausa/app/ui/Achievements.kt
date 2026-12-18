@@ -1,0 +1,162 @@
+package com.pausa.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.pausa.app.data.Store
+import com.pausa.app.data.UsageRepo
+import com.pausa.app.logic.ChallengeProgress
+import com.pausa.app.logic.Gamification
+import com.pausa.app.logic.dayShort
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+
+@Composable
+fun AchievementsScreen() {
+    val ctx = LocalContext.current
+    val st = Store.get(ctx)
+    val tick = Ui.tick
+    val points = remember(tick) { st.points }
+    val lv = Gamification.level(points)
+    val unlocked = remember(tick) { st.achievements }
+    val active = remember(tick) { st.challenges }
+    val progress by produceState<List<ChallengeProgress>>(emptyList(), tick) {
+        value = withContext(Dispatchers.IO) { active.mapNotNull { Gamification.progress(ctx, it) } }
+    }
+    val last7 by produceState<List<Boolean?>>(List(7) { null }, tick) {
+        value = withContext(Dispatchers.IO) {
+            (7 downTo 1).map { i ->
+                val d = LocalDate.now().minusDays(i.toLong())
+                val s = UsageRepo.day(ctx, d)
+                if (s.totalMs == 0L && s.pickups == 0) null else s.totalMs <= (st.dayGoal(d.toString()) ?: st.goalMs)
+            }
+        }
+    }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)) {
+        item {
+            Text("Logros", style = MaterialTheme.typography.headlineMedium, color = P.c.text, modifier = Modifier.padding(top = 8.dp, bottom = 12.dp))
+            Panel(padding = 22.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ProgressRing((points - lv.from).toFloat() / (lv.to - lv.from), P.c.accent, 84.dp, 8.dp) {
+                        Text("${lv.n}", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = P.c.text)
+                    }
+                    Spacer(Modifier.width(18.dp))
+                    Column {
+                        Text("Nivel ${lv.n} · ${lv.name}", style = MaterialTheme.typography.titleLarge, color = P.c.text)
+                        Text("$points puntos", color = P.c.accent, fontWeight = FontWeight.Medium)
+                        Text("Faltan ${lv.to - points} para el nivel ${lv.n + 1}", color = P.c.muted, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Panel {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("🔥", fontSize = 36.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("${st.streak} ${if (st.streak == 1) "día" else "días"} de racha", style = MaterialTheme.typography.titleLarge, color = P.c.text)
+                        Text("Mejor racha: ${st.bestStreak} días", color = P.c.muted)
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    last7.forEachIndexed { i, ok ->
+                        val d = LocalDate.now().minusDays((7 - i).toLong())
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                Modifier.size(30.dp).clip(CircleShape).background(
+                                    when (ok) { true -> P.c.accent; false -> P.c.danger.copy(alpha = 0.35f); null -> P.c.surface2 }
+                                ), contentAlignment = Alignment.Center
+                            ) { if (ok == true) Text("✓", color = P.c.onAccent, fontWeight = FontWeight.Bold) }
+                            Spacer(Modifier.height(4.dp))
+                            Text(dayShort(d.dayOfWeek.value), fontSize = 11.sp, color = P.c.muted)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (progress.isNotEmpty()) item { SectionTitle("Tus retos") }
+        items(progress, key = { "a" + it.def.id }) { p ->
+            Panel(Modifier.padding(bottom = 10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(p.def.emoji, fontSize = 28.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(p.def.title, color = P.c.text, style = MaterialTheme.typography.titleMedium)
+                        Text(when (p.active.status) {
+                            "done" -> "¡Superado! +${p.def.reward} puntos"
+                            "failed" -> "No superado esta vez"
+                            else -> "${p.done}/${p.target} · quedan ${p.daysLeft} días"
+                        }, color = when (p.active.status) { "done" -> P.c.accent; "failed" -> P.c.danger; else -> P.c.muted },
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                    when (p.active.status) {
+                        "running" -> TextButton({ Gamification.abandonChallenge(ctx, p.def.id); Ui.bump() }) { Text("Dejar", color = P.c.muted) }
+                        "failed" -> TextButton({ Gamification.startChallenge(ctx, p.def.id); Ui.bump() }) { Text("Reintentar", color = P.c.accent) }
+                        else -> TextButton({ Gamification.abandonChallenge(ctx, p.def.id); Ui.bump() }) { Text("Quitar", color = P.c.muted) }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Bar(p.done.toFloat() / p.target, if (p.active.status == "failed") P.c.danger else P.c.accent)
+            }
+        }
+
+        val available = Gamification.challengeDefs.filter { d -> active.none { it.id == d.id } }
+        if (available.isNotEmpty()) item { SectionTitle("Retos disponibles") }
+        items(available, key = { "c" + it.id }) { d ->
+            Panel(Modifier.padding(bottom = 10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(d.emoji, fontSize = 28.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(d.title, color = P.c.text, style = MaterialTheme.typography.titleMedium)
+                        Text("${d.desc} · +${d.reward} pts", color = P.c.muted, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.clip(CircleShape).background(P.c.accent)) {
+                        TextButton({ Gamification.startChallenge(ctx, d.id); Ui.bump() }) {
+                            Text("Unirme", color = P.c.onAccent, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+
+        item { SectionTitle("Medallas · ${unlocked.size}/${Gamification.achievements.size}") }
+        items(Gamification.achievements.chunked(3), key = { it.first().id }) { row ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { a ->
+                    val on = a.id in unlocked
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(P.c.surface).padding(12.dp).heightIn(min = 120.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(a.emoji, fontSize = 32.sp, modifier = Modifier.alpha(if (on) 1f else 0.25f))
+                        Spacer(Modifier.height(6.dp))
+                        Text(a.title, color = if (on) P.c.text else P.c.muted, fontSize = 13.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+                        Text(a.desc, color = P.c.muted, fontSize = 11.sp, textAlign = TextAlign.Center, lineHeight = 14.sp)
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        item { Spacer(Modifier.height(24.dp)) }
+    }
+}

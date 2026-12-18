@@ -1,0 +1,15 @@
+# Compilación
+build/
+.gradle/
+.kotlin/
+local.properties
+*.apk
+
+# Clave de firma (nunca en público)
+*.keystore
+*.jks
+keystore.properties
+
+# Capturas de las pruebas
+screenshots/
+web-shots/

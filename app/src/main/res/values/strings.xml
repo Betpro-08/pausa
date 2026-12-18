@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Pausa</string>
+    <string name="accessibility_desc">Pausa usa este servicio solo para saber qué app está en primer plano y mostrar la pantalla de bloqueo cuando superas un límite, estás en una sesión de enfoque o en un horario bloqueado. No lee ni guarda el contenido de tu pantalla.</string>
+    <string name="widget_desc">Tu tiempo de pantalla de hoy. Hazlo más grande para ver a tu mascota.</string>
+</resources>
