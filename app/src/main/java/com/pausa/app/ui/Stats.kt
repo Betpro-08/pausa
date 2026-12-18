@@ -202,14 +202,20 @@ fun AppDetailScreen(pkg: String, onBack: () -> Unit) {
 fun limitText(l: AppLimit): String = listOfNotNull(
     if (l.minutes > 0) "${fmtDur(l.minutes * 60_000L)} al día" else null,
     if (l.opens > 0) "${l.opens} aperturas al día" + (if (l.perOpen > 0) " de ${fmtDur(l.perOpen * 60_000L)}" else "") else null,
+    nextOpensText(l),
 ).joinToString(" · ").ifEmpty { "Sin límite" }
+
+/** "Desde mañana: 3 aperturas" cuando hay un cambio de aperturas pendiente. */
+fun nextOpensText(l: AppLimit): String? = l.nextOpens?.let {
+    "desde mañana: " + if (it == 0) "sin límite de aperturas" else "$it ${if (it == 1) "apertura" else "aperturas"}"
+}
 
 @Composable
 fun LimitDialog(pkg: String, existing: AppLimit?, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val st = Store.get(ctx)
     var minutes by remember { mutableFloatStateOf((existing?.minutes ?: 0).toFloat()) }
-    var opens by remember { mutableFloatStateOf((existing?.opens ?: 5).toFloat()) }
+    var opens by remember { mutableFloatStateOf((existing?.nextOpens ?: existing?.opens ?: 5).toFloat()) }
     var perOpen by remember { mutableFloatStateOf((existing?.perOpen ?: 5).toFloat()) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -224,6 +230,11 @@ fun LimitDialog(pkg: String, existing: AppLimit?, onDismiss: () -> Unit) {
                 Text("Aperturas al día", color = P.c.muted)
                 Text(if (opens.toInt() == 0) "Sin límite de aperturas" else "${opens.toInt()} ${if (opens.toInt() == 1) "vez" else "veces"}", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = P.c.text)
                 Slider(opens, { opens = it.toInt().toFloat() }, valueRange = 0f..30f)
+                val todayOpens = existing?.opens ?: 0
+                androidx.compose.animation.AnimatedVisibility(todayOpens > 0 && opens.toInt() != todayOpens) {
+                    Text("📅 Este cambio se aplicará mañana. Hoy sigues con $todayOpens ${if (todayOpens == 1) "apertura" else "aperturas"}.",
+                        color = P.c.accent, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 10.dp))
+                }
                 if (opens.toInt() > 0) {
                     Text("Tiempo por apertura", color = P.c.muted)
                     Text(if (perOpen.toInt() == 0) "Hasta que salgas de la app" else fmtDur(perOpen.toLong() * 60_000L), fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = P.c.text)

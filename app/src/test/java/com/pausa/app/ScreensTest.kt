@@ -606,6 +606,44 @@ class ScreensTest {
         shot("42_estudio") { BlocksScreen() }
     }
 
+    /** 1.8.1: al editar las aperturas máximas, el cambio vale desde mañana. */
+    @Test fun s43() {
+        val st = Store.get(ctx)
+        st.limits = listOf(AppLimit("com.instagram.android", 0, 5, 5))
+        st.setLimit(AppLimit("com.instagram.android", 0, 10, 5))
+        st.studies = emptyList(); shot("43_limite_manana") { BlocksScreen() }
+    }
+
+    @Test fun opensChangeAppliesTomorrow() {
+        val st = Store.get(ctx)
+        val pkg = "com.instagram.android"
+        val today = java.time.LocalDate.now().toString()
+        // un límite nuevo se aplica al momento
+        st.limits = emptyList()
+        st.setLimit(AppLimit(pkg, 30, 5, 5))
+        org.junit.Assert.assertEquals(5, st.limitFor(pkg)!!.opens)
+        org.junit.Assert.assertNull(st.limitFor(pkg)!!.nextOpens)
+        // subir las aperturas: hoy sigue con 5, mañana 10; el tiempo total cambia ya
+        st.setLimit(AppLimit(pkg, 60, 10, 5))
+        st.limitFor(pkg)!!.let {
+            org.junit.Assert.assertEquals(5, it.opens); org.junit.Assert.assertEquals(10, it.nextOpens)
+            org.junit.Assert.assertEquals(60, it.minutes)
+            org.junit.Assert.assertEquals(java.time.LocalDate.now().plusDays(1).toString(), it.nextFrom)
+        }
+        // volver al valor de hoy cancela el cambio pendiente
+        st.setLimit(AppLimit(pkg, 60, 5, 5))
+        org.junit.Assert.assertNull(st.limitFor(pkg)!!.nextOpens)
+        // quitar el límite: hoy sigue con sus aperturas
+        st.removeLimit(pkg)
+        st.limitFor(pkg)!!.let { org.junit.Assert.assertEquals(5, it.opens); org.junit.Assert.assertEquals(0, it.nextOpens) }
+        // al llegar el día siguiente se aplica (aquí simulado poniendo la fecha de hoy)
+        st.limits = listOf(st.limitFor(pkg)!!.copy(nextFrom = today))
+        org.junit.Assert.assertNull(st.limitFor(pkg))
+        st.limits = listOf(AppLimit(pkg, 0, 5, 5, nextOpens = 2, nextFrom = today))
+        st.limitFor(pkg)!!.let { org.junit.Assert.assertEquals(2, it.opens); org.junit.Assert.assertNull(it.nextOpens) }
+        st.limits = emptyList()
+    }
+
     @Test fun studyCountsAsFocus() {
         val st = Store.get(ctx)
         st.studies = emptyList(); st.focusLog = emptyList()

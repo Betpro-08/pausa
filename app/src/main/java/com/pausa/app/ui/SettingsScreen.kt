@@ -101,7 +101,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             Text("Puntos, rachas, logros, límites y horarios", color = P.c.muted, style = MaterialTheme.typography.bodyMedium)
         }
         Spacer(Modifier.height(18.dp))
-        Text("Pausa 1.8.0 · todos tus datos se quedan en este móvil", color = P.c.muted, style = MaterialTheme.typography.bodyMedium,
+        Text("Pausa 1.8.1 · todos tus datos se quedan en este móvil", color = P.c.muted, style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.align(Alignment.CenterHorizontally))
         Spacer(Modifier.height(30.dp))
     }

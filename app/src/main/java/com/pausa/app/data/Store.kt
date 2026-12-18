@@ -58,12 +58,54 @@ class Store private constructor(ctx: Context) {
 
     // ---------- Límites ----------
     var limits: List<AppLimit>
-        get() = arr("limits").map { AppLimit(it.getString("pkg"), it.getInt("min"), it.optInt("opens", 0), it.optInt("per", 0)) }
-        set(v) = putArr("limits", v.map { JSONObject().put("pkg", it.pkg).put("min", it.minutes).put("opens", it.opens).put("per", it.perOpen) })
+        get() {
+            val today = LocalDate.now().toString()
+            val raw = arr("limits").map {
+                AppLimit(it.getString("pkg"), it.getInt("min"), it.optInt("opens", 0), it.optInt("per", 0),
+                    if (it.has("nopens")) it.getInt("nopens") else null, it.optString("nfrom").ifEmpty { null })
+            }
+            // Los cambios de aperturas guardados ayer (o antes) entran en vigor hoy.
+            if (raw.none { it.nextOpens != null && (it.nextFrom ?: "") <= today }) return raw
+            val out = raw.mapNotNull { l ->
+                if (l.nextOpens == null || (l.nextFrom ?: "") > today) l
+                else l.copy(opens = l.nextOpens, perOpen = if (l.nextOpens > 0) l.perOpen else 0, nextOpens = null, nextFrom = null)
+                    .takeIf { it.minutes > 0 || it.opens > 0 }
+            }
+            saveLimits(out)
+            return out
+        }
+        set(v) = saveLimits(v)
+
+    private fun saveLimits(v: List<AppLimit>) = putArr("limits", v.map {
+        JSONObject().put("pkg", it.pkg).put("min", it.minutes).put("opens", it.opens).put("per", it.perOpen).apply {
+            if (it.nextOpens != null) put("nopens", it.nextOpens).put("nfrom", it.nextFrom)
+        }
+    })
+
+    private fun tomorrow() = LocalDate.now().plusDays(1).toString()
 
     fun limitFor(pkg: String) = limits.firstOrNull { it.pkg == pkg }
-    fun setLimit(l: AppLimit) { limits = limits.filter { it.pkg != l.pkg } + l }
-    fun removeLimit(pkg: String) { limits = limits.filter { it.pkg != pkg } }
+
+    /** Las aperturas máximas de un límite que ya existía solo cambian a partir de mañana;
+     *  el tiempo total y el tiempo por apertura se aplican al momento. */
+    fun setLimit(l: AppLimit) {
+        val old = limitFor(l.pkg)
+        val v = when {
+            old == null || old.opens == 0 -> l.copy(nextOpens = null, nextFrom = null)
+            l.opens == old.opens -> l.copy(nextOpens = null, nextFrom = null)
+            else -> l.copy(opens = old.opens, perOpen = if (l.opens > 0) l.perOpen else old.perOpen,
+                nextOpens = l.opens, nextFrom = tomorrow())
+        }
+        limits = limits.filter { it.pkg != l.pkg } + v
+    }
+
+    /** Quitar un límite con aperturas lo deja hasta mañana con las aperturas de hoy. */
+    fun removeLimit(pkg: String) {
+        val old = limitFor(pkg)
+        limits = if (old != null && old.opens > 0)
+            limits.filter { it.pkg != pkg } + old.copy(minutes = 0, nextOpens = 0, nextFrom = tomorrow())
+        else limits.filter { it.pkg != pkg }
+    }
 
     // ---------- Mascota ----------
     var petName: String

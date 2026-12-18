@@ -88,6 +88,7 @@ fun BlocksScreen() {
             val used = listOfNotNull(
                 if (l.minutes > 0) "${fmtDur(a?.ms ?: 0L).ifEmpty { "0 min" }} de ${fmtDur(l.minutes * 60_000L)}" else null,
                 if (l.opens > 0) "quedan ${maxOf(0, l.opens - st.grantedToday(l.pkg))} de ${l.opens} aperturas" + (if (l.perOpen > 0) " (${l.perOpen} min)" else "") else null,
+                nextOpensText(l),
             ).joinToString(" · ")
             Column(Modifier.padding(vertical = 2.dp)) {
                 Row(

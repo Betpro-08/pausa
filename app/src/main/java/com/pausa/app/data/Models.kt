@@ -20,7 +20,11 @@ class DayStats(
 }
 
 /** minutes: tiempo máx. al día · opens: aperturas al día · perOpen: minutos por apertura (0 = sin tope). */
-data class AppLimit(val pkg: String, val minutes: Int, val opens: Int, val perOpen: Int = 0)
+data class AppLimit(
+    val pkg: String, val minutes: Int, val opens: Int, val perOpen: Int = 0,
+    /** Cambio de aperturas máximas pendiente: se aplica a partir del día [nextFrom] (yyyy-MM-dd). */
+    val nextOpens: Int? = null, val nextFrom: String? = null,
+)
 
 data class Schedule(
     val id: String,
