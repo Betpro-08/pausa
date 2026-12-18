@@ -41,6 +41,9 @@ data class Focus(
     val completed: Boolean,
 )
 
+/** Intervalo de estudio elegido desde dinamic island: concentración estricta que cuenta como una sesión de enfoque. */
+data class Study(val id: String, val startAt: Long, val endAt: Long, val pkgs: Set<String>)
+
 data class ActiveChallenge(val id: String, val startDate: String, val status: String) // running | done | failed
 
 data class Celebration(val emoji: String, val title: String, val message: String)

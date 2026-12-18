@@ -6,6 +6,8 @@
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Conexión con dinamic island (la define la isla; solo la tienen apps con estas dos firmas). -->
+    <uses-permission android:name="com.dinamicisland.app.permission.POST_ISLAND" />
 
     <queries>
         <intent>
@@ -16,6 +18,7 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.HOME" />
         </intent>
+        <package android:name="com.dinamicisland.app" />
     </queries>
 
     <application
@@ -72,6 +75,16 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_info" />
+        </receiver>
+        <!-- dinamic island: horarios de estudio y petición de la imagen de Loomy -->
+        <receiver
+            android:name=".service.IslandReceiver"
+            android:exported="true"
+            android:permission="com.dinamicisland.app.permission.POST_ISLAND">
+            <intent-filter>
+                <action android:name="com.pausa.app.action.ADD_STUDY" />
+                <action android:name="com.pausa.app.action.PET_REQUEST" />
+            </intent-filter>
         </receiver>
     </application>
 </manifest>

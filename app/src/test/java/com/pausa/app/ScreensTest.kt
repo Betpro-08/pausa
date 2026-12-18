@@ -593,6 +593,55 @@ class ScreensTest {
         Store.get(ctx).focus = Focus(now - 10 * 60_000L, now + 15 * 60_000L, Store.get(ctx).distracting, false, false)
         shot("8_enfoque") { BlocksScreen() }
     }
+    /** 1.8.0: horarios de estudio elegidos en dinamic island. */
+    @Test fun s42() {
+        val st = Store.get(ctx)
+        val now = System.currentTimeMillis()
+        val zone = java.time.ZoneId.systemDefault()
+        val tomorrow = java.time.LocalDate.now().plusDays(1).atStartOfDay(zone)
+        st.studies = emptyList()
+        st.addStudy(now - 35 * 60_000L, now + 85 * 60_000L)
+        st.addStudy(tomorrow.plusHours(16).toInstant().toEpochMilli(), tomorrow.plusHours(18).toInstant().toEpochMilli())
+        st.addStudy(tomorrow.plusHours(19).toInstant().toEpochMilli(), tomorrow.plusHours(20).plusMinutes(30).toInstant().toEpochMilli())
+        shot("42_estudio") { BlocksScreen() }
+    }
+
+    @Test fun studyCountsAsFocus() {
+        val st = Store.get(ctx)
+        st.studies = emptyList(); st.focusLog = emptyList()
+        val now = System.currentTimeMillis()
+        val s = st.addStudy(now - 60 * 60_000L, now + 30 * 60_000L)!!
+        // bloquea en estricto las apps que distraen, como una sesión de enfoque
+        val r = com.pausa.app.logic.Blocker.check(ctx, "com.instagram.android") { com.pausa.app.data.DayStats.empty(0) }
+        org.junit.Assert.assertEquals("focus", r?.kind)
+        org.junit.Assert.assertTrue(r!!.strict)
+        org.junit.Assert.assertNull(com.pausa.app.logic.Blocker.check(ctx, "com.android.chrome") { com.pausa.app.data.DayStats.empty(0) })
+        // al acabar cuenta como sesión de enfoque y se borra
+        org.junit.Assert.assertFalse(com.pausa.app.logic.Gamification.checkStudies(ctx, now))
+        org.junit.Assert.assertTrue(com.pausa.app.logic.Gamification.checkStudies(ctx, s.endAt + 1))
+        org.junit.Assert.assertTrue(st.studies.isEmpty())
+        org.junit.Assert.assertEquals(90, st.focusLog.last().second)
+        org.junit.Assert.assertTrue("focus_1" in st.achievements)
+        // un horario que ya ha pasado no se guarda
+        org.junit.Assert.assertNull(st.addStudy(now - 120 * 60_000L, now - 60 * 60_000L))
+    }
+
+    /** Imágenes de Loomy para las capturas de dinamic island. */
+    @Test fun loomyForIsland() {
+        // solo si el proyecto de dinamic island está al lado (para sus capturas)
+        val island = java.io.File(System.getProperty("user.dir"), "../../betpro-08/dinamic-island")
+        if (!island.isDirectory) return
+        val out = java.io.File(island, "app/src/test/resources/pausa").apply { mkdirs() }
+        for ((name, mood, look) in listOf(
+            Triple("loomy_happy", com.pausa.app.logic.Mood.HAPPY, lk(body = "cielo", acc = "gorra")),
+            Triple("loomy_sad", com.pausa.app.logic.Mood.SAD, lk(body = "cielo", acc = "gorra")),
+            Triple("loomy_calm", com.pausa.app.logic.Mood.CALM, lk(body = "cielo", acc = "gorra")),
+        )) {
+            val b = com.pausa.app.ui.PetPainter.bitmap(192, mood, look)
+            java.io.File(out, "$name.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
     @Test fun s9() = shot("9_felicitacion") { CelebrationDialog(Celebration("🎉", "¡Objetivo cumplido!", "Ayer usaste el móvil 2 h 10 min, 50 min menos que tu objetivo. +50 puntos. Racha de 5 días 🔥")) {} }
     @Test fun s10() { Store.get(ctx).theme = "light"; shot("10_hoy_claro") { HomeScreen({}, {}, {}) } }
 }

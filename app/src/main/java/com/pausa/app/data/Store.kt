@@ -161,6 +161,24 @@ class Store private constructor(ctx: Context) {
             changed()
         }
 
+    // ---------- Estudio (desde dinamic island) ----------
+    var studies: List<Study>
+        get() = arr("studies").map { Study(it.getString("id"), it.getLong("s"), it.getLong("e"), it.getJSONArray("pkgs").strings().toSet()) }
+        set(v) = putArr("studies", v.sortedBy { it.startAt }.map {
+            JSONObject().put("id", it.id).put("s", it.startAt).put("e", it.endAt).put("pkgs", JSONArray(it.pkgs.toList()))
+        }).also { changed() }
+
+    /** Añade un intervalo con las apps que distraen de ahora (o, si no hay, las que tienen límite). */
+    fun addStudy(startAt: Long, endAt: Long): Study? {
+        if (endAt <= startAt || endAt <= System.currentTimeMillis()) return null
+        val pkgs = distracting.ifEmpty { limits.map { it.pkg }.toSet() }
+        val s = Study("st_$startAt-$endAt", startAt, endAt, pkgs)
+        studies = studies.filter { it.id != s.id } + s
+        return s
+    }
+
+    fun removeStudy(id: String) { studies = studies.filter { it.id != id } }
+
     /** Registro de sesiones de enfoque completadas: [inicio, minutos]. */
     var focusLog: List<Pair<Long, Int>>
         get() = arr("focusLog").map { it.getLong("t") to it.getInt("m") }

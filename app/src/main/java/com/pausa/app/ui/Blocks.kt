@@ -66,6 +66,7 @@ fun BlocksScreen() {
                 RestrictedHelp()
                 Spacer(Modifier.height(12.dp))
             }
+            StudyPanel()
             FocusPanel(onPickApps = { pickDistracting = true })
         }
 
@@ -169,6 +170,72 @@ fun daysText(days: Set<Int>): String = when {
     days == setOf(1, 2, 3, 4, 5) -> "de lunes a viernes"
     days == setOf(6, 7) -> "fines de semana"
     else -> days.sorted().joinToString(" ") { dayShort(it) }
+}
+
+/**
+ * Horarios de estudio elegidos en dinamic island: concentración estricta con tus apps que distraen.
+ * Cuentan como sesiones de enfoque y se borran solos al terminar.
+ */
+@Composable
+private fun StudyPanel() {
+    val ctx = LocalContext.current
+    val st = Store.get(ctx)
+    val tick = Ui.tick
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(tick) {
+        while (true) {
+            delay(1000); now = System.currentTimeMillis()
+            if (st.studies.any { it.endAt <= now }) { withContext(Dispatchers.IO) { com.pausa.app.logic.Gamification.checkStudies(ctx) }; Ui.bump() }
+        }
+    }
+    val studies = remember(tick, now / 60_000L) { st.studies.filter { it.endAt > now } }
+    if (studies.isEmpty()) return
+    val active = studies.firstOrNull { now >= it.startAt }
+    Panel(Modifier.padding(bottom = 12.dp), padding = 22.dp) {
+        Text(if (active != null) "ESTUDIANDO AHORA" else "ESTUDIO PROGRAMADO", style = MaterialTheme.typography.labelMedium, color = P.c.accent)
+        if (active != null) {
+            Spacer(Modifier.height(18.dp))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                ProgressRing((now - active.startAt).toFloat() / (active.endAt - active.startAt), P.c.accent, 180.dp, 12.dp) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(fmtCountdown(active.endAt - now), fontSize = 34.sp, fontWeight = FontWeight.SemiBold, color = P.c.text)
+                        Text("${active.pkgs.size} apps bloqueadas", color = P.c.muted)
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Text("Modo estricto hasta las ${fmtClock(com.pausa.app.logic.Blocker.minuteOfDay(active.endAt))}. Cuenta como sesión de enfoque.",
+                color = P.c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        } else {
+            Text("Elegido en dinamic island. Bloquea tus apps que distraen en modo estricto y cuenta como sesión de enfoque.", color = P.c.muted, style = MaterialTheme.typography.bodyMedium)
+        }
+        val next = studies.filter { it !== active }
+        if (next.isNotEmpty()) Spacer(Modifier.height(10.dp))
+        next.forEach { s ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(P.c.accent.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+                    Text("📚", fontSize = 18.sp)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("${fmtClock(com.pausa.app.logic.Blocker.minuteOfDay(s.startAt))} – ${fmtClock(com.pausa.app.logic.Blocker.minuteOfDay(s.endAt))}",
+                        color = P.c.text, style = MaterialTheme.typography.titleMedium)
+                    Text(studyDay(s.startAt) + " · " + fmtDur(s.endAt - s.startAt), color = P.c.muted, style = MaterialTheme.typography.bodyMedium)
+                }
+                TextButton({ st.removeStudy(s.id); Ui.bump() }) { Text("Quitar", color = P.c.muted) }
+            }
+        }
+    }
+}
+
+private fun studyDay(t: Long): String {
+    val d = java.time.Instant.ofEpochMilli(t).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+    val today = java.time.LocalDate.now()
+    return when (d) {
+        today -> "Hoy"
+        today.plusDays(1) -> "Mañana"
+        else -> d.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d", java.util.Locale("es"))).replaceFirstChar { it.uppercase() }
+    }
 }
 
 @Composable

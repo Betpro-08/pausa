@@ -212,7 +212,10 @@ private fun PetHome() {
         item {
             SectionTitle("Isla flotante")
             Panel {
-                SwitchRow("Avisar cuando cambie de ánimo", "Aparece arriba, encima de la app que estés usando. Necesita el bloqueo (accesibilidad) activado.",
+                val inIsland = remember(tick) { com.pausa.app.logic.Island.connected(ctx) }
+                SwitchRow("Avisar cuando cambie de ánimo",
+                    if (inIsland) "Sale en dinamic island, con su salud. Necesita el bloqueo (accesibilidad) activado."
+                    else "Aparece arriba, encima de la app que estés usando. Necesita el bloqueo (accesibilidad) activado.",
                     remember(tick) { st.petIsland }) { st.petIsland = it; Ui.bump() }
                 Spacer(Modifier.height(12.dp))
                 var sent by remember { mutableStateOf(false) }

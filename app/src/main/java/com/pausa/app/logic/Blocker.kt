@@ -28,9 +28,14 @@ object Blocker {
     }
 
     fun focusActive(ctx: Context): Boolean {
+        if (activeStudy(ctx) != null) return true
         val f = Store.get(ctx).focus ?: return false
         return !f.completed && System.currentTimeMillis() < f.endAt
     }
+
+    /** Intervalo de estudio en curso (elegido desde dinamic island). */
+    fun activeStudy(ctx: Context, now: Long = System.currentTimeMillis()) =
+        Store.get(ctx).studies.firstOrNull { now >= it.startAt && now < it.endAt }
 
     fun check(ctx: Context, pkg: String, today: () -> DayStats): Reason? {
         val st = Store.get(ctx)
@@ -41,6 +46,12 @@ object Blocker {
                 return Reason("focus", "Sesión de enfoque",
                     "Quedan ${fmtDur(f.endAt - now)}. Tú puedes.", f.strict)
             }
+        }
+
+        // Estudio: concentración estricta, como una sesión de enfoque que no se puede cancelar
+        st.studies.firstOrNull { now >= it.startAt && now < it.endAt && pkg in it.pkgs }?.let { s ->
+            return Reason("focus", "Hora de estudio",
+                "Hasta las ${fmtClock(minuteOfDay(s.endAt))}. Quedan ${fmtDur(s.endAt - now)}. Tú puedes.", true)
         }
 
         val snoozed = st.snoozeUntil(pkg) > now
@@ -62,6 +73,8 @@ object Blocker {
         }
         return null
     }
+
+    fun minuteOfDay(t: Long): Int = java.time.Instant.ofEpochMilli(t).atZone(java.time.ZoneId.systemDefault()).let { it.hour * 60 + it.minute }
 
     /** Datos para la pantalla previa a abrir una app con aperturas limitadas. */
     data class Gate(val pkg: String, val left: Int, val max: Int, val perOpen: Int, val expired: Boolean)

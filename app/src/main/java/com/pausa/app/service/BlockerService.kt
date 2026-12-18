@@ -150,6 +150,7 @@ class BlockerService : AccessibilityService() {
         val state = Pet.current(this, 20_000L)
         com.pausa.app.work.PetNotification.update(this, state)
         com.pausa.app.widget.PausaWidget.refresh(this)
+        syncIslandPet(state)
         val test = st.consumeIslandTest()
         val last = st.petMood
         val changed = last != -1 && last != state.mood.ordinal
@@ -161,9 +162,20 @@ class BlockerService : AccessibilityService() {
             if (test) st.requestIslandTest() // lo intentamos de nuevo al desbloquear
             return
         }
+        // Con dinamic island conectada, Loomy sale en esa isla (con su salud) en vez de en la nuestra
+        if (com.pausa.app.logic.Island.connected(this) && com.pausa.app.logic.Island.sendPet(this, state, silent = false)) return
         val (title, sub) = Pet.islandText(this, state)
         val look = Pet.look(this)
         handler.post { showIsland(state.mood, look, title, sub) }
+    }
+
+    private var islandPetKey: String? = null
+
+    /** La tarjeta de estudio de la isla enseña a Loomy: le mandamos su imagen cuando cambia (sin mostrar nada). */
+    private fun syncIslandPet(state: com.pausa.app.logic.PetState) {
+        val key = "${state.mood}|${Pet.look(this)}"
+        if (key == islandPetKey) return
+        if (com.pausa.app.logic.Island.sendPet(this, state, silent = true)) islandPetKey = key
     }
 
     private fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics)

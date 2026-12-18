@@ -168,6 +168,36 @@ object Gamification {
 
     /** Marca como completada la sesión de enfoque si ya terminó. */
     fun checkFocus(ctx: Context): Boolean {
+        val studied = checkStudies(ctx)
+        return checkSession(ctx) || studied
+    }
+
+    /**
+     * Los intervalos de estudio cuentan igual que una sesión de enfoque (puntos, misiones, logros).
+     * Al acabar se registran y se borran.
+     */
+    fun checkStudies(ctx: Context, now: Long = System.currentTimeMillis()): Boolean {
+        val st = Store.get(ctx)
+        val ended = st.studies.filter { it.endAt <= now }
+        if (ended.isEmpty()) return false
+        st.studies = st.studies.filter { it.endAt > now }
+        for (s in ended) {
+            val minutes = ((s.endAt - s.startAt + 30_000L) / 60_000L).toInt()
+            if (minutes <= 0) continue
+            st.focusLog = st.focusLog + (s.startAt to minutes)
+            addPoints(ctx, minutes)
+            st.celebrate(Celebration("📚", "¡Estudio completado!",
+                "Has estudiado $minutes min sin distracciones. +$minutes puntos."))
+        }
+        val log = st.focusLog
+        if (log.isNotEmpty()) unlock(ctx, "focus_1")
+        if (log.size >= 10) unlock(ctx, "focus_10")
+        if (log.sumOf { it.second } >= 600) unlock(ctx, "focus_600")
+        updateChallenges(ctx)
+        return true
+    }
+
+    private fun checkSession(ctx: Context): Boolean {
         val st = Store.get(ctx)
         val f = st.focus ?: return false
         if (f.completed || System.currentTimeMillis() < f.endAt) return false
