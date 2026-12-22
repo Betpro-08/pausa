@@ -121,7 +121,7 @@ object Gamification {
             val when_ = if (date == LocalDate.now().minusDays(1)) "Ayer" else dayName(date.dayOfWeek)
             st.celebrate(Celebration("🎉", "¡Objetivo cumplido!",
                 "$when_ usaste el móvil ${fmtDur(s.totalMs)}, ${fmtDur(saved)} menos que tu objetivo. +$PTS_GOAL puntos." +
-                    if (st.streak > 1) " Racha de ${st.streak} días 🔥" else ""))
+                    if (st.streak > 1) " Racha de ${st.streak} días." else ""))
             unlock(ctx, "first_goal")
             if (st.streak >= 3) unlock(ctx, "streak_3")
             if (st.streak >= 7) unlock(ctx, "streak_7")
@@ -148,7 +148,7 @@ object Gamification {
         st.achievements = st.achievements + (id to System.currentTimeMillis())
         val pack = Shop.packFor(id)
         st.chests = st.chests + pack.id
-        st.celebrate(Celebration(a.emoji, "Logro desbloqueado: ${a.title}", "${a.desc}. +$PTS_ACHIEVEMENT puntos y un ${pack.label.lowercase()} 🎴."))
+        st.celebrate(Celebration(a.emoji, "Logro desbloqueado: ${a.title}", "${a.desc}. +$PTS_ACHIEVEMENT puntos y un ${pack.label.lowercase()}."))
         addPoints(ctx, PTS_ACHIEVEMENT)
     }
 
@@ -159,7 +159,7 @@ object Gamification {
         val after = level(st.points)
         if (after.n > before.n) {
             st.chests = st.chests + Shop.PACK_LEVEL.id
-            st.celebrate(Celebration("✨", "¡Subes al nivel ${after.n}!", "Ahora eres ${after.name}. Te llevas un ${Shop.PACK_LEVEL.label.lowercase()} 🎴."))
+            st.celebrate(Celebration("✨", "¡Subes al nivel ${after.n}!", "Ahora eres ${after.name}. Te llevas un ${Shop.PACK_LEVEL.label.lowercase()}."))
             if (after.n >= 5) unlock(ctx, "level_5")
         }
     }
@@ -267,7 +267,7 @@ object Gamification {
                     changed = true
                     addPoints(ctx, def.reward)
                     st.chests = st.chests + Shop.PACK_CHALLENGE.id
-                    st.celebrate(Celebration("🏆", "¡Reto superado!", "${def.title}: lo has conseguido. +${def.reward} puntos y un ${Shop.PACK_CHALLENGE.label.lowercase()} 🎴."))
+                    st.celebrate(Celebration("🏆", "¡Reto superado!", "${def.title}: lo has conseguido. +${def.reward} puntos y un ${Shop.PACK_CHALLENGE.label.lowercase()}."))
                     unlock(ctx, "challenge_1")
                     c.copy(status = "done")
                 }

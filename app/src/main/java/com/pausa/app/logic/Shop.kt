@@ -409,13 +409,13 @@ object Shop {
     /** Misiones con cofre: el cofre es mejor cuanto más mejoras. */
     private val chestPool = listOf(
         DailyMission("c_yesterday", "Que ayer usaras el móvil menos que tu media de la semana", 0, true,
-            "Mejora: <10 % bronce · 10–25 % plata · 25–40 % oro · >40 % diamante"),
+            "Si mejoras menos del 10 %, bronce; hasta el 25 %, plata; hasta el 40 %, oro; más, diamante"),
         DailyMission("c_today20", "Llega a las 20:00 con menos tiempo que tu media a esa hora", 0, true,
-            "Mejora: <10 % bronce · 10–25 % plata · 25–40 % oro · >40 % diamante"),
+            "Si mejoras menos del 10 %, bronce; hasta el 25 %, plata; hasta el 40 %, oro; más, diamante"),
         DailyMission("c_focus", "Suma al menos 30 min de enfoque hoy", 0, true,
-            "30 min: bronce · 60: plata · 90: oro · 120: diamante"),
+            "Con 30 min, bronce; 60, plata; 90, oro; 120, diamante"),
         DailyMission("c_pickups", "Desbloquea el móvil menos veces que tu media de la semana (cuenta a partir de las 20:00)", 0, true,
-            "Mejora: <10 % bronce · 10–25 % plata · 25–40 % oro · >40 % diamante"),
+            "Si mejoras menos del 10 %, bronce; hasta el 25 %, plata; hasta el 40 %, oro; más, diamante"),
     )
 
     /** Tres misiones del día, elegidas a partir de la fecha: dos normales (sobre o semillas) y una de sobre que mejora. */

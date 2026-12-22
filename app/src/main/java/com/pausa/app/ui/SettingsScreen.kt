@@ -5,12 +5,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -32,8 +32,8 @@ fun SettingsScreen(onBack: () -> Unit) {
     val theme = remember(tick) { st.theme }
     val scope = rememberCoroutineScope()
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp)) {
-        IconButton({ st.name = name.trim(); onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Atrás", tint = P.c.text) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = LocalBarSpace.current)) {
+        IconButton({ st.name = name.trim(); onBack() }) { Glyph(com.pausa.app.R.drawable.g_atras, desc = "Atrás") }
         Text("Ajustes", style = MaterialTheme.typography.headlineMedium, color = P.c.text)
 
         SectionTitle("Perfil")
@@ -96,12 +96,12 @@ fun SettingsScreen(onBack: () -> Unit) {
         }
 
         SectionTitle("Datos")
-        Panel(onClick = { confirmReset = true }) {
+        Panel(onClick = { confirmReset = true }, chevron = false) {
             Text("Borrar todos los datos", color = P.c.danger, style = MaterialTheme.typography.titleMedium)
             Text("Puntos, rachas, logros, límites y horarios", color = P.c.muted, style = MaterialTheme.typography.bodyMedium)
         }
         Spacer(Modifier.height(18.dp))
-        Text("Pausa 1.8.1 · todos tus datos se quedan en este móvil", color = P.c.muted, style = MaterialTheme.typography.bodyMedium,
+        Text("Pausa 1.8.1. Tus datos no salen de este móvil.", color = P.c.muted, style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.align(Alignment.CenterHorizontally))
         Spacer(Modifier.height(30.dp))
     }
@@ -118,12 +118,16 @@ fun SettingsScreen(onBack: () -> Unit) {
 
 @Composable
 fun SwitchRow(title: String, sub: String, value: Boolean, onChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).toggleable(value, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onChange)
+            .heightIn(min = 56.dp).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 14.dp)) {
             Text(title, color = P.c.text, style = MaterialTheme.typography.titleMedium)
             Text(sub, color = P.c.muted, style = MaterialTheme.typography.bodyMedium)
         }
-        Switch(value, onChange)
+        Switch(value, null)
     }
 }
 

@@ -11,17 +11,20 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.unit.dp
+import com.pausa.app.R
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.EmojiEvents
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Pets
-import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -122,12 +125,13 @@ private fun Root(activity: MainActivity) {
         val bgDef = remember(bgId, tick) {
             (Shop.item(bgId)?.takeIf { it.kind == "bg" && (Ui.previewBg != null || Shop.owns(st, it.id)) } ?: Shop.item("bg_noche")!!).bg!!
         }
+        val backdrop = rememberBackdrop()
         Box(Modifier.fillMaxSize()) {
-            AppBackground(bgDef, Modifier.fillMaxSize(), dark = dark)
+            AppBackground(bgDef, Modifier.fillMaxSize().recordInto(backdrop, backdrop.back), dark = dark)
         Surface(Modifier.fillMaxSize(), color = Color.Transparent) {
             val onboarded = remember(tick) { st.onboarded }
             if (!onboarded) Onboarding { st.onboarded = true; Ui.bump() }
-            else MainScaffold()
+            else MainScaffold(backdrop)
 
             // Felicitaciones pendientes
             val celeb = remember(tick) { st.celebrations.firstOrNull() }
@@ -142,19 +146,17 @@ private fun Root(activity: MainActivity) {
     }
 }
 
-private data class Tab(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
-
 private val tabs = listOf(
-    Tab("Hoy", Icons.Outlined.WbSunny),
-    Tab("Mascota", Icons.Outlined.Pets),
-    Tab("Datos", Icons.Outlined.BarChart),
-    Tab("Bloqueos", Icons.Outlined.Lock),
-    Tab("Logros", Icons.Outlined.EmojiEvents),
+    BarItem("Hoy", R.drawable.g_hoy),
+    BarItem("Mascota", R.drawable.g_loomy),
+    BarItem("Datos", R.drawable.g_datos),
+    BarItem("Bloqueos", R.drawable.g_candado),
+    BarItem("Logros", R.drawable.g_medalla),
 )
 
 @Composable
-private fun MainScaffold() {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+internal fun MainScaffold(backdrop: Backdrop, startTab: Int = 0) {
+    var tab by rememberSaveable { mutableIntStateOf(startTab) }
     var appDetail by rememberSaveable { mutableStateOf<String?>(null) }
     var settings by rememberSaveable { mutableStateOf(false) }
 
@@ -166,45 +168,47 @@ private fun MainScaffold() {
         }
     }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        bottomBar = {
-            if (appDetail == null && !settings) {
-                NavigationBar(containerColor = P.c.bg.copy(alpha = 0.88f), tonalElevation = androidx.compose.ui.unit.Dp(0f)) {
-                    tabs.forEachIndexed { i, t ->
-                        NavigationBarItem(
-                            selected = tab == i,
-                            onClick = { tab = i },
-                            icon = { Icon(t.icon, t.label) },
-                            label = { Text(t.label, maxLines = 1) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = P.c.onAccent, indicatorColor = P.c.accent,
-                                selectedTextColor = P.c.text, unselectedIconColor = P.c.muted, unselectedTextColor = P.c.muted,
-                            )
-                        )
+    val screen = when {
+        appDetail != null -> "app"
+        settings -> "settings"
+        else -> "tab$tab"
+    }
+    // Mientras una pantalla entra o llegan sus datos, el cristal se va refrescando con ella
+    LaunchedEffect(screen, Ui.tick) {
+        val t0 = withFrameNanos { it }
+        do { backdrop.changed(); val now = withFrameNanos { it } } while (now - t0 < 900_000_000L)
+    }
+    val showBar = appDetail == null && !settings
+    val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val space = nav + if (showBar) (64 + 14 + 22).dp else 24.dp
+
+    Box(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalBarSpace provides space) {
+            Box(Modifier.fillMaxSize().recordInto(backdrop, backdrop.content).backdropScroll(backdrop).statusBarsPadding()) {
+                val ease = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f)
+                AnimatedContent(screen, transitionSpec = {
+                    (fadeIn(tween(260)) + slideInVertically(tween(260, easing = ease)) { it / 40 }) togetherWith fadeOut(tween(140))
+                }, label = "nav") { s ->
+                    when (s) {
+                        "app" -> AppDetailScreen(appDetail ?: "", onBack = { appDetail = null })
+                        "settings" -> SettingsScreen(onBack = { settings = false })
+                        "tab0" -> HomeScreen(onOpenApp = { appDetail = it }, onSettings = { settings = true }, onGoFocus = { tab = 3 }, onGoPet = { tab = 1 }, onGoAwards = { tab = 4 })
+                        "tab1" -> PetScreen()
+                        "tab2" -> StatsScreen(onOpenApp = { appDetail = it })
+                        "tab3" -> BlocksScreen()
+                        else -> AchievementsScreen()
                     }
                 }
             }
         }
-    ) { pad ->
-        Box(Modifier.fillMaxSize().padding(pad)) {
-            val screen = when {
-                appDetail != null -> "app"
-                settings -> "settings"
-                else -> "tab$tab"
-            }
-            AnimatedContent(screen, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "nav") { s ->
-                when (s) {
-                    "app" -> AppDetailScreen(appDetail ?: "", onBack = { appDetail = null })
-                    "settings" -> SettingsScreen(onBack = { settings = false })
-                    "tab0" -> HomeScreen(onOpenApp = { appDetail = it }, onSettings = { settings = true }, onGoFocus = { tab = 3 }, onGoPet = { tab = 1 })
-                    "tab1" -> PetScreen()
-                    "tab2" -> StatsScreen(onOpenApp = { appDetail = it })
-                    "tab3" -> BlocksScreen()
-                    else -> AchievementsScreen()
-                }
-            }
+        AnimatedVisibility(showBar, Modifier.align(Alignment.BottomCenter), enter = fadeIn(tween(220)) + slideInVertically(tween(260)) { it }, exit = fadeOut(tween(160)) + slideOutVertically(tween(200)) { it }) {
+            GlassBar(tabs, tab, backdrop, Modifier.padding(start = 14.dp, end = 14.dp, bottom = nav + 14.dp).fillMaxWidth()) { tab = it }
         }
     }
 }
 
+@Composable
+internal fun rememberBackdrop(): Backdrop {
+    val back = rememberGraphicsLayer(); val content = rememberGraphicsLayer()
+    return remember { Backdrop(back, content) }
+}

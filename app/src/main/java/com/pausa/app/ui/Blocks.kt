@@ -9,8 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
+import com.pausa.app.R
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -55,13 +54,13 @@ fun BlocksScreen() {
     var editSchedule by remember { mutableStateOf<Schedule?>(null) }
     var pickDistracting by remember { mutableStateOf(false) }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = screenPadding()) {
         item {
             Text("Bloqueos", style = MaterialTheme.typography.headlineMedium, color = P.c.text, modifier = Modifier.padding(top = 8.dp, bottom = 12.dp))
             if (!accOk) {
-                Panel(Modifier.padding(bottom = 12.dp), onClick = { Perms.openAccessibility(ctx) }) {
+                Panel(Modifier.padding(bottom = 12.dp), box = true, onClick = { Perms.openAccessibility(ctx) }) {
                     Text("El bloqueo no está activo", color = P.c.warn, fontWeight = FontWeight.SemiBold)
-                    Text("Activa Pausa en Ajustes → Accesibilidad para que se apliquen tus bloqueos.", color = P.c.muted)
+                    Text("Activa Pausa en los ajustes de accesibilidad para que se apliquen tus bloqueos.", color = P.c.muted)
                 }
                 RestrictedHelp()
                 Spacer(Modifier.height(12.dp))
@@ -72,7 +71,7 @@ fun BlocksScreen() {
 
         item {
             SectionTitle("Límites diarios") {
-                IconButton({ pickLimitApp = true }) { Icon(Icons.Default.Add, "Añadir", tint = P.c.accent) }
+                IconButton({ pickLimitApp = true }) { Glyph(R.drawable.g_mas, desc = "Añadir límite") }
             }
             if (limits.isEmpty()) Panel(onClick = { pickLimitApp = true }) {
                 Text("Limita las aperturas o el tiempo de una app", color = P.c.text)
@@ -89,7 +88,7 @@ fun BlocksScreen() {
                 if (l.minutes > 0) "${fmtDur(a?.ms ?: 0L).ifEmpty { "0 min" }} de ${fmtDur(l.minutes * 60_000L)}" else null,
                 if (l.opens > 0) "quedan ${maxOf(0, l.opens - st.grantedToday(l.pkg))} de ${l.opens} aperturas" + (if (l.perOpen > 0) " (${l.perOpen} min)" else "") else null,
                 nextOpensText(l),
-            ).joinToString(" · ")
+            ).joinToString(", ")
             Column(Modifier.padding(vertical = 2.dp)) {
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { limitFor = l.pkg }.padding(vertical = 8.dp, horizontal = 4.dp),
@@ -110,7 +109,7 @@ fun BlocksScreen() {
         item {
             SectionTitle("Horarios") {
                 IconButton({ editSchedule = Schedule(UUID.randomUUID().toString(), "", 22 * 60, 7 * 60, (1..7).toSet(), distracting, true, false) }) {
-                    Icon(Icons.Default.Add, "Añadir", tint = P.c.accent)
+                    Glyph(R.drawable.g_mas, desc = "Añadir horario")
                 }
             }
             if (schedules.isEmpty()) Panel(onClick = {
@@ -122,13 +121,13 @@ fun BlocksScreen() {
         }
         items(schedules, key = { "s" + it.id }) { s ->
             val active = Blocker.scheduleActive(s)
-            Panel(Modifier.padding(bottom = 10.dp), onClick = { editSchedule = s }) {
+            Panel(onClick = { editSchedule = s }, chevron = false) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(s.name.ifBlank { "Horario" }, color = P.c.text, style = MaterialTheme.typography.titleMedium)
-                        Text("${fmtClock(s.startMin)} – ${fmtClock(s.endMin)} · ${daysText(s.days)} · ${s.pkgs.size} apps",
+                        Text("${fmtClock(s.startMin)} a ${fmtClock(s.endMin)}, ${daysText(s.days)}, ${s.pkgs.size} apps",
                             color = P.c.muted, style = MaterialTheme.typography.bodyMedium)
-                        if (active) Text("Activo ahora" + if (s.strict) " · estricto" else "", color = P.c.accent, style = MaterialTheme.typography.bodyMedium)
+                        if (active) Text("Activo ahora" + if (s.strict) ", en modo estricto" else "", color = P.c.accent, style = MaterialTheme.typography.bodyMedium)
                     }
                     Switch(s.enabled, { on -> st.saveSchedule(s.copy(enabled = on)); Ui.bump() }, enabled = !(active && s.strict))
                 }
@@ -139,19 +138,11 @@ fun BlocksScreen() {
             SectionTitle("Opciones")
             Panel(onClick = { pickDistracting = true }) {
                 Text("Apps que distraen", color = P.c.text, style = MaterialTheme.typography.titleMedium)
-                Text("${distracting.size} apps · se bloquean en el enfoque", color = P.c.muted, style = MaterialTheme.typography.bodyMedium)
+                Text("${distracting.size} apps que se bloquean en el enfoque", color = P.c.muted, style = MaterialTheme.typography.bodyMedium)
             }
             Spacer(Modifier.height(10.dp))
             val snooze = remember(tick) { st.allowSnooze }
-            Panel {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Permitir «5 minutos más»", color = P.c.text, style = MaterialTheme.typography.titleMedium)
-                        Text("Desde la pantalla de bloqueo, a cambio de 10 puntos (máx. 3 al día). Nunca en modo estricto.", color = P.c.muted, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Switch(snooze, { st.allowSnooze = it; Ui.bump() })
-                }
-            }
+            SwitchRow("Permitir «5 minutos más»", "Desde la pantalla de bloqueo, a cambio de 10 puntos y hasta 3 veces al día. Nunca en modo estricto.", snooze) { st.allowSnooze = it; Ui.bump() }
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -192,8 +183,8 @@ private fun StudyPanel() {
     val studies = remember(tick, now / 60_000L) { st.studies.filter { it.endAt > now } }
     if (studies.isEmpty()) return
     val active = studies.firstOrNull { now >= it.startAt }
-    Panel(Modifier.padding(bottom = 12.dp), padding = 22.dp) {
-        Text(if (active != null) "ESTUDIANDO AHORA" else "ESTUDIO PROGRAMADO", style = MaterialTheme.typography.labelMedium, color = P.c.accent)
+    Panel(Modifier.padding(bottom = 12.dp), padding = 22.dp, box = true) {
+        Text(if (active != null) "Estudiando ahora" else "Estudio programado", style = MaterialTheme.typography.titleLarge, color = P.c.accent)
         if (active != null) {
             Spacer(Modifier.height(18.dp))
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -214,14 +205,12 @@ private fun StudyPanel() {
         if (next.isNotEmpty()) Spacer(Modifier.height(10.dp))
         next.forEach { s ->
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(P.c.accent.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-                    Text("📚", fontSize = 18.sp)
-                }
+                Glyph(R.drawable.g_libro, 26.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("${fmtClock(com.pausa.app.logic.Blocker.minuteOfDay(s.startAt))} – ${fmtClock(com.pausa.app.logic.Blocker.minuteOfDay(s.endAt))}",
+                    Text("${fmtClock(com.pausa.app.logic.Blocker.minuteOfDay(s.startAt))} a ${fmtClock(com.pausa.app.logic.Blocker.minuteOfDay(s.endAt))}",
                         color = P.c.text, style = MaterialTheme.typography.titleMedium)
-                    Text(studyDay(s.startAt) + " · " + fmtDur(s.endAt - s.startAt), color = P.c.muted, style = MaterialTheme.typography.bodyMedium)
+                    Text(studyDay(s.startAt) + ", " + fmtDur(s.endAt - s.startAt), color = P.c.muted, style = MaterialTheme.typography.bodyMedium)
                 }
                 TextButton({ st.removeStudy(s.id); Ui.bump() }) { Text("Quitar", color = P.c.muted) }
             }
@@ -251,7 +240,7 @@ private fun FocusPanel(onPickApps: () -> Unit) {
     var confirmStop by remember { mutableStateOf(false) }
     val distracting = remember(tick) { st.distracting }
 
-    Panel(padding = 22.dp) {
+    Panel(padding = 22.dp, box = true) {
         if (active && focus != null) {
             var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
             LaunchedEffect(focus.endAt) {
@@ -259,7 +248,7 @@ private fun FocusPanel(onPickApps: () -> Unit) {
                 withContext(Dispatchers.IO) { com.pausa.app.logic.Gamification.checkFocus(ctx) }
                 Ui.bump()
             }
-            Text("ENFOQUE EN CURSO", style = MaterialTheme.typography.labelMedium, color = P.c.accent)
+            Text("Enfoque en curso", style = MaterialTheme.typography.titleLarge, color = P.c.accent)
             Spacer(Modifier.height(18.dp))
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 ProgressRing((now - focus.startAt).toFloat() / (focus.endAt - focus.startAt), P.c.accent, 200.dp, 12.dp) {
@@ -271,7 +260,7 @@ private fun FocusPanel(onPickApps: () -> Unit) {
             }
             Spacer(Modifier.height(18.dp))
             if (focus.strict) {
-                Text("Modo estricto: la sesión no se puede cancelar. ¡Ánimo!", color = P.c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                Text("Modo estricto: la sesión no se puede cancelar. Termina sola.", color = P.c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             } else {
                 GhostButton("Terminar antes", { confirmStop = true })
             }
@@ -280,11 +269,11 @@ private fun FocusPanel(onPickApps: () -> Unit) {
             Text("Bloquea tus apps que distraen durante un rato. Ganas 1 punto por minuto.", color = P.c.muted)
             Spacer(Modifier.height(16.dp))
             Text(fmtDur(minutes * 60_000L), fontSize = 40.sp, fontWeight = FontWeight.SemiBold, color = P.c.text)
-            Text("Duración en minutos", color = P.c.muted, style = MaterialTheme.typography.bodyMedium)
+            Text("Elige cuántos minutos", color = P.c.muted, style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(15, 25, 45, 60, 90, 120).forEach { m ->
-                    Chip("$m", minutes == m, { minutes = m }, Modifier.weight(1f))
+                    Chip("$m", minutes == m, { minutes = m }, Modifier.weight(1f), tight = 2.dp)
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -340,12 +329,12 @@ private fun ScheduleEditor(initial: Schedule, onDismiss: () -> Unit) {
                     label = { Text("Nombre") }, placeholder = { Text("Ej. Noche sin pantallas") }, shape = RoundedCornerShape(16.dp))
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Panel(Modifier.weight(1f), onClick = { pickTime = 0 }) {
-                        Text("DESDE", style = MaterialTheme.typography.labelMedium, color = P.c.muted)
+                    Panel(Modifier.weight(1f), box = true, chevron = false, onClick = { pickTime = 0 }) {
+                        Text("Desde", style = MaterialTheme.typography.bodyMedium, color = P.c.muted)
                         Text(fmtClock(s.startMin), fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = P.c.text)
                     }
-                    Panel(Modifier.weight(1f), onClick = { pickTime = 1 }) {
-                        Text("HASTA", style = MaterialTheme.typography.labelMedium, color = P.c.muted)
+                    Panel(Modifier.weight(1f), box = true, chevron = false, onClick = { pickTime = 1 }) {
+                        Text("Hasta", style = MaterialTheme.typography.bodyMedium, color = P.c.muted)
                         Text(fmtClock(s.endMin), fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = P.c.text)
                     }
                 }
@@ -354,13 +343,13 @@ private fun ScheduleEditor(initial: Schedule, onDismiss: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     (1..7).forEach { d ->
-                        Chip(dayShort(d), d in s.days, { s = s.copy(days = if (d in s.days) s.days - d else s.days + d) }, Modifier.weight(1f))
+                        Chip(dayShort(d), d in s.days, { s = s.copy(days = if (d in s.days) s.days - d else s.days + d) }, Modifier.weight(1f), tight = 2.dp)
                     }
                 }
                 Spacer(Modifier.height(16.dp))
                 Panel(onClick = { pickApps = true }) {
                     Text("Apps bloqueadas", color = P.c.text, style = MaterialTheme.typography.titleMedium)
-                    Text(if (s.pkgs.isEmpty()) "Ninguna · toca para elegir" else s.pkgs.take(4).joinToString(", ") { Apps.label(ctx, it) } +
+                    Text(if (s.pkgs.isEmpty()) "Ninguna. Toca para elegir" else s.pkgs.take(4).joinToString(", ") { Apps.label(ctx, it) } +
                         if (s.pkgs.size > 4) " y ${s.pkgs.size - 4} más" else "", color = P.c.muted)
                 }
                 Spacer(Modifier.height(12.dp))

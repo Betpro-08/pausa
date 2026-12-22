@@ -43,7 +43,7 @@ fun AppBackground(def: BgDef, modifier: Modifier = Modifier, dark: Boolean = tru
     val moving = def.type != "solid" && def.type != "gradient"
     val time by rememberFrameTime(animate && moving)
     val light = LightPalette.bg
-    fun tone(c: Int): Color = if (dark) Color(c) else lerp(Color(c), light, 0.9f)
+    fun tone(c: Int): Color = when { dark -> Color(c); Color(c) == DarkPalette.bg -> light; else -> lerp(Color(c), light, 0.94f) }
     fun ink(c: Int, a: Float): Color = Color(c).copy(alpha = if (dark) a else a * 0.55f)
     val base = tone(def.colors[0])
     val parts = def.colors.drop(1)

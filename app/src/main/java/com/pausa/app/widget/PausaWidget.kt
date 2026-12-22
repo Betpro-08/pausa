@@ -105,7 +105,7 @@ class PausaWidget : AppWidgetProvider() {
                 v.setTextViewText(R.id.w_mood, "${st.petName} ${pet.mood.verb}")
                 v.setTextColor(R.id.w_mood, color)
                 if (kind == Kind.BIG) {
-                    val streak = if (st.streak > 0) " · 🔥 ${st.streak}" else ""
+                    val streak = if (st.streak > 0) ", racha de ${st.streak}" else ""
                     v.setTextViewText(R.id.w_sub, "Salud ${pet.health} %$streak")
                 } else if (kind == Kind.WIDE) {
                     // En 4x1 no cabe una línea más

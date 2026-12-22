@@ -36,10 +36,17 @@ val DarkPalette = PausaColors(
 
 val LightPalette = PausaColors(
     bg = Color(0xFFF6F6F3), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFEFEFEA),
-    line = Color(0xFFE2E2DC), text = Color(0xFF15171B), muted = Color(0xFF6B7079),
-    accent = Color(0xFF1F9D6E), onAccent = Color(0xFFFFFFFF),
-    warn = Color(0xFFC98A12), danger = Color(0xFFD0503F), dark = false,
+    line = Color(0xFFE2E2DC), text = Color(0xFF15171B), muted = Color(0xFF5E636B),
+    accent = Color(0xFF14764F), onAccent = Color(0xFFFFFFFF),
+    warn = Color(0xFF8A5B00), danger = Color(0xFFBF3B2B), dark = false,
 )
+
+/** Rubik: esquinas redondeadas, como Loomy. La misma letra que dinamic island. */
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+val Rubik = androidx.compose.ui.text.font.FontFamily(listOf(400, 500, 600, 700).map { w ->
+    androidx.compose.ui.text.font.Font(com.pausa.app.R.font.rubik_vf, FontWeight(w),
+        variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w)))
+})
 
 val LocalPalette = staticCompositionLocalOf { DarkPalette }
 
@@ -58,24 +65,27 @@ fun PausaTheme(theme: String, content: @Composable () -> Unit) {
     val scheme = if (dark) darkColorScheme(
         primary = p.accent, onPrimary = p.onAccent, background = p.bg, onBackground = p.text,
         surface = p.surface, onSurface = p.text, surfaceVariant = p.surface2, onSurfaceVariant = p.muted,
-        outline = p.line, secondaryContainer = p.surface2, onSecondaryContainer = p.text,
+        outline = p.muted, secondaryContainer = p.surface2, onSecondaryContainer = p.text,
         surfaceContainer = p.surface, surfaceContainerHigh = p.surface2, surfaceContainerHighest = p.surface2,
         error = p.danger,
     ) else lightColorScheme(
         primary = p.accent, onPrimary = p.onAccent, background = p.bg, onBackground = p.text,
         surface = p.surface, onSurface = p.text, surfaceVariant = p.surface2, onSurfaceVariant = p.muted,
-        outline = p.line, secondaryContainer = p.surface2, onSecondaryContainer = p.text,
+        outline = p.muted, secondaryContainer = p.surface2, onSecondaryContainer = p.text,
         surfaceContainer = p.surface, surfaceContainerHigh = p.surface2, surfaceContainerHighest = p.surface2,
         error = p.danger,
     )
+    val base = Typography()
     val type = Typography(
-        displayLarge = TextStyle(fontSize = 44.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp),
-        headlineMedium = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp),
-        titleLarge = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
-        titleMedium = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Medium),
-        bodyLarge = TextStyle(fontSize = 15.sp),
-        bodyMedium = TextStyle(fontSize = 14.sp),
-        labelMedium = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.4.sp),
+        bodySmall = base.bodySmall.copy(fontFamily = Rubik), labelLarge = base.labelLarge.copy(fontFamily = Rubik), labelSmall = base.labelSmall.copy(fontFamily = Rubik),
+        headlineSmall = base.headlineSmall.copy(fontFamily = Rubik), titleSmall = base.titleSmall.copy(fontFamily = Rubik),
+        displayLarge = TextStyle(fontFamily = Rubik, fontSize = 44.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp),
+        headlineMedium = TextStyle(fontFamily = Rubik, fontSize = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp),
+        titleLarge = TextStyle(fontFamily = Rubik, fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
+        titleMedium = TextStyle(fontFamily = Rubik, fontSize = 16.sp, fontWeight = FontWeight.Medium),
+        bodyLarge = TextStyle(fontFamily = Rubik, fontSize = 15.sp),
+        bodyMedium = TextStyle(fontFamily = Rubik, fontSize = 14.sp),
+        labelMedium = TextStyle(fontFamily = Rubik, fontSize = 13.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp),
     )
     CompositionLocalProvider(LocalPalette provides p) {
         MaterialTheme(colorScheme = scheme, typography = type, content = content)

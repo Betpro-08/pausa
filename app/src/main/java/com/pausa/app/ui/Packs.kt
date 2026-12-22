@@ -339,12 +339,12 @@ fun ItemCard(item: ShopItem, look: PetLook, width: Dp, modifier: Modifier = Modi
                 }
             }
             Spacer(Modifier.height(width * 0.035f))
-            Text(listOf(Shop.kindName(item.kind), item.tag).filter { it.isNotEmpty() }.joinToString(" · "),
+            Text(listOf(Shop.kindName(item.kind), item.tag).filter { it.isNotEmpty() }.joinToString(", "),
                 color = Color.White.copy(alpha = 0.6f), fontSize = (width.value * 0.055f).sp, maxLines = 1)
             Spacer(Modifier.height(width * 0.025f))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.clip(CircleShape).background(Brush.horizontalGradient(listOf(rc.mix(Color.White, 0.25f), rc))).padding(horizontal = width * 0.04f, vertical = width * 0.012f)) {
-                    Text(item.rarity.label.uppercase(), color = Color(0xFF101216), fontWeight = FontWeight.Bold, fontSize = (width.value * 0.05f).sp, letterSpacing = 0.8.sp)
+                    Text(item.rarity.label, color = Color(0xFF101216), fontWeight = FontWeight.Bold, fontSize = (width.value * 0.05f).sp, letterSpacing = 0.8.sp)
                 }
                 Spacer(Modifier.weight(1f))
                 Canvas(Modifier.size(width * 0.07f)) {
@@ -502,17 +502,17 @@ fun PackReveal(tier: ChestTier, onClose: () -> Unit, previewTear: Float? = null,
         if (r == null) {
             Text("Desliza el dedo por la línea de puntos para abrirlo", color = P.c.muted, textAlign = TextAlign.Center)
             Spacer(Modifier.height(4.dp))
-            Text("o toca aquí", color = P.c.accent, fontSize = 13.sp, modifier = Modifier.clickable { finish() }.padding(6.dp))
+            Text("Abrir sin deslizar", color = P.c.accent, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clickable { finish() }.padding(14.dp))
         } else if (revealed) {
             if (r.item != null) {
-                Text("${Shop.kindName(r.item.kind)} · ya es tuyo", color = P.c.muted)
+                Text("${Shop.kindName(r.item.kind)}. Ya es tuyo", color = P.c.muted)
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton("Equipar", { Shop.equip(st, r.item); Ui.bump(); onClose() })
                 GhostButton("Guardar", onClose)
             } else {
-                Text("Ya tienes todo lo de esta rareza: te llevas ${r.coins} semillas 🌱.", color = P.c.muted, textAlign = TextAlign.Center)
+                Text("Ya tienes todo lo de esta rareza: te llevas ${r.coins} semillas.", color = P.c.muted, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(12.dp))
-                PrimaryButton("Genial", onClose)
+                PrimaryButton("Guardar las semillas", onClose)
             }
         } else {
             Spacer(Modifier.height(120.dp))
@@ -548,7 +548,7 @@ fun PacksPanel() {
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(t.label.removePrefix("Sobre de ").replaceFirstChar { it.uppercase() }, color = if (n > 0) P.c.text else P.c.muted, fontSize = 13.sp)
-                    Text(if (n > 0) "Abrir" else "—", color = if (n > 0) P.c.accent else P.c.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text(if (n > 0) "Abrir" else "Ninguno", color = if (n > 0) P.c.accent else P.c.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -563,7 +563,7 @@ fun PacksPanel() {
                     }
                 }
                 Spacer(Modifier.width(8.dp))
-                Text(names.indices.filter { t.odds[it] > 0 }.joinToString(" · ") { "${t.odds[it]} %" }, color = P.c.muted, fontSize = 11.sp, modifier = Modifier.width(112.dp))
+                Text(names.indices.filter { t.odds[it] > 0 }.joinToString("  ") { "${t.odds[it]}\u00A0%" }, color = P.c.muted, fontSize = 11.sp, modifier = Modifier.width(112.dp))
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -576,7 +576,7 @@ fun PacksPanel() {
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text("Los objetos legendarios nunca salen en sobres: solo se consiguen en la tienda.", color = Color(Rarity.MITICO.color), fontSize = 12.sp)
+        Text("Los objetos legendarios nunca salen en sobres: solo se consiguen en la tienda.", color = rarityText(Rarity.MITICO), fontSize = 13.sp)
     }
     opening?.let { t -> PackDialog(t) { opening = null; Ui.bump() } }
 }

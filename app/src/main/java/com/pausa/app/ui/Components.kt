@@ -13,9 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,6 +25,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,29 +42,59 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.random.Random
 
+/**
+ * Grupo de contenido. Por defecto va suelto sobre el fondo, separado por espacio; [box] le pone caja y se
+ * reserva para lo que hay que ver aparte, como la sesión de enfoque.
+ */
 @Composable
-fun Panel(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, padding: Dp = 18.dp, content: @Composable ColumnScope.() -> Unit) {
-    val m = modifier
-        .fillMaxWidth()
-        .clip(RoundedCornerShape(22.dp))
-        .background(P.c.surface)
+fun Panel(
+    modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, padding: Dp = 18.dp, box: Boolean = false,
+    chevron: Boolean = onClick != null, content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(if (box) 24.dp else 14.dp)
+    val m = modifier.fillMaxWidth().clip(shape)
+        .let { if (box) it.background(P.c.surface) else it }
         .let { if (onClick != null) it.clickable(onClick = onClick) else it }
-        .padding(padding)
-    Column(m, content = content)
+        .let { if (box) it.padding(padding) else it.heightIn(min = 48.dp).padding(vertical = 8.dp) }
+    if (!chevron) Column(m, content = content)
+    else Row(m, verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), content = content)
+        Spacer(Modifier.width(12.dp))
+        Glyph(com.pausa.app.R.drawable.g_chevron, 20.dp, P.c.muted)
+    }
 }
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
-    Row(modifier.fillMaxWidth().padding(top = 22.dp, bottom = 10.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text.uppercase(), style = MaterialTheme.typography.labelMedium, color = P.c.muted, modifier = Modifier.weight(1f))
+    Row(modifier.fillMaxWidth().padding(top = 28.dp, bottom = 8.dp).heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = MaterialTheme.typography.titleLarge, color = P.c.text, modifier = Modifier.weight(1f).semantics { heading() })
         action?.invoke()
+    }
+}
+
+/** Fila de datos: icono, nombre, explicación y el valor a la derecha. */
+@Composable
+fun FactRow(icon: Int, title: String, sub: String, value: String, valueColor: Color = P.c.text, onClick: (() -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).let { if (onClick != null) it.clickable(onClick = onClick) else it }
+            .heightIn(min = 60.dp).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Glyph(icon, 26.dp)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = P.c.text, style = MaterialTheme.typography.titleMedium)
+            Text(sub, color = P.c.muted, style = MaterialTheme.typography.bodyMedium)
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(value, color = valueColor, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
 fun ProgressRing(progress: Float, color: Color, size: Dp, stroke: Dp, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit = {}) {
     val anim by animateFloatAsState(progress.coerceIn(0f, 1f), tween(900), label = "ring")
-    val track = P.c.surface2
+    val track = P.c.line
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val s = stroke.toPx()
@@ -81,7 +110,7 @@ fun ProgressRing(progress: Float, color: Color, size: Dp, stroke: Dp, modifier: 
 @Composable
 fun Bar(progress: Float, color: Color, modifier: Modifier = Modifier, height: Dp = 6.dp) {
     val anim by animateFloatAsState(progress.coerceIn(0f, 1f), tween(700), label = "bar")
-    Box(modifier.fillMaxWidth().height(height).clip(CircleShape).background(P.c.surface2)) {
+    Box(modifier.fillMaxWidth().height(height).clip(CircleShape).background(P.c.line)) {
         if (anim > 0f) Box(Modifier.fillMaxWidth(anim).fillMaxHeight().clip(CircleShape).background(color))
     }
 }
@@ -100,11 +129,11 @@ fun AppIcon(pkg: String, size: Dp = 36.dp) {
 @Composable
 fun StatTile(label: String, value: String, sub: String?, modifier: Modifier = Modifier, progress: Float? = null, color: Color = P.c.accent) {
     Column(
-        modifier.clip(RoundedCornerShape(20.dp)).background(P.c.surface).padding(16.dp)
+        modifier.padding(vertical = 6.dp)
     ) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = P.c.muted)
-        Spacer(Modifier.height(6.dp))
-        Text(value, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = P.c.text)
+        Spacer(Modifier.height(2.dp))
+        Text(value, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = P.c.text)
         if (sub != null) Text(sub, style = MaterialTheme.typography.bodyMedium, color = P.c.muted, maxLines = 1)
         if (progress != null) { Spacer(Modifier.height(10.dp)); Bar(progress, color) }
     }
@@ -123,7 +152,7 @@ fun BarChart(
     onSelect: ((Int) -> Unit)? = null,
 ) {
     val max = maxOf(values.maxOrNull() ?: 0f, goal ?: 0f, 0.0001f)
-    val accent = P.c.accent; val dim = P.c.surface2; val line = P.c.muted; val muted = P.c.muted
+    val accent = P.c.accent; val dim = P.c.muted.copy(alpha = 0.72f); val line = P.c.muted; val muted = P.c.muted
     Column(modifier) {
         Box(Modifier.fillMaxWidth().height(height)) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(if (values.size > 12) 3.dp else 8.dp), verticalAlignment = Alignment.Bottom) {
@@ -183,15 +212,15 @@ fun AppRow(pkg: String, title: String, sub: String, progress: Float?, right: Str
 }
 
 @Composable
-fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, tight: Dp = 14.dp) {
     Box(
-        modifier.clip(CircleShape)
+        modifier.clip(RoundedCornerShape(14.dp)).heightIn(min = 44.dp)
             .background(if (selected) P.c.accent else P.c.surface2)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = tight, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, color = if (selected) P.c.onAccent else P.c.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(text, color = if (selected) P.c.onAccent else P.c.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
     }
 }
 
@@ -223,7 +252,7 @@ fun AppPickerDialog(title: String, initial: Set<String>, single: Boolean = false
             Text(title, style = MaterialTheme.typography.headlineMedium, color = P.c.text)
             Spacer(Modifier.height(14.dp))
             OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), placeholder = { Text("Buscar") },
-                leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true, shape = RoundedCornerShape(16.dp))
+                leadingIcon = { Glyph(com.pausa.app.R.drawable.g_buscar, 22.dp, P.c.muted) }, singleLine = true, shape = RoundedCornerShape(16.dp))
             Spacer(Modifier.height(8.dp))
             val sorted = remember(apps, q) {
                 apps.filter { q.isBlank() || it.label.contains(q, true) }
@@ -245,13 +274,13 @@ fun AppPickerDialog(title: String, initial: Set<String>, single: Boolean = false
                         if (!single) Box(
                             Modifier.size(24.dp).clip(CircleShape).background(if (on) P.c.accent else P.c.surface2),
                             contentAlignment = Alignment.Center
-                        ) { if (on) Icon(Icons.Default.Check, null, tint = P.c.onAccent, modifier = Modifier.size(16.dp)) }
+                        ) { if (on) Glyph(com.pausa.app.R.drawable.g_ok, 18.dp, P.c.onAccent) }
                     }
                 }
             }
             if (!single) {
                 Spacer(Modifier.height(10.dp))
-                PrimaryButton(if (sel.isEmpty()) "Listo" else "Listo · ${sel.size}", { onDone(sel) })
+                PrimaryButton(if (sel.isEmpty()) "Guardar sin apps" else "Guardar ${sel.size} ${if (sel.size == 1) "app" else "apps"}", { onDone(sel) })
             }
             GhostButton("Cancelar", onDismiss)
         }
@@ -291,13 +320,13 @@ fun CelebrationDialog(c: Celebration, onDismiss: () -> Unit) {
                 Modifier.padding(28.dp).clip(RoundedCornerShape(28.dp)).background(P.c.surface).clickable(enabled = false) {}.padding(28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(c.emoji, fontSize = 64.sp)
+                Glyph(glyphOf(c.emoji), 72.dp, P.c.accent)
                 Spacer(Modifier.height(12.dp))
                 Text(c.title, style = MaterialTheme.typography.titleLarge, color = P.c.text, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(8.dp))
                 Text(c.message, style = MaterialTheme.typography.bodyLarge, color = P.c.muted, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(22.dp))
-                PrimaryButton("¡Genial!", onDismiss)
+                PrimaryButton("Seguir", onDismiss)
             }
             Confetti(Modifier.fillMaxSize())
         }

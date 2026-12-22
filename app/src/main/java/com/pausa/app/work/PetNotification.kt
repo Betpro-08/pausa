@@ -101,7 +101,7 @@ object PetNotification {
         val title = "${st.petName} ${s.mood.verb}"
         val pct = "${s.health} %"
         val color = healthColor(s.health)
-        val sub = "Salud ${s.health} % · " + when (s.mood) {
+        val sub = "Salud ${s.health} %. " + when (s.mood) {
             Mood.RADIANT -> "en plena forma"
             Mood.HAPPY -> "muy bien"
             Mood.CALM -> "bien"

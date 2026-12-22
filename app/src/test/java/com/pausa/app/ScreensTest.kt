@@ -37,6 +37,7 @@ import com.pausa.app.logic.Gamification
 import com.pausa.app.logic.ChestTier as ChestTierX
 import com.pausa.app.ui.*
 import org.junit.Assert.assertEquals
+import androidx.compose.ui.test.performScrollToIndex
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -66,10 +67,24 @@ class ScreensTest {
         "com.spotify.music" to "Spotify", "com.android.chrome" to "Chrome",
     )
 
+    /** Icono de prueba: en el móvil sale el de cada app. */
+    private fun fakeIcon(label: String): android.graphics.drawable.Drawable {
+        val b = Bitmap.createBitmap(144, 144, Bitmap.Config.ARGB_8888)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        android.graphics.Canvas(b).apply {
+            drawColor(android.graphics.Color.HSVToColor(floatArrayOf((label.hashCode() and 0xFF) * 1.4f, 0.45f, 0.55f)))
+            p.color = -1; p.textSize = 84f; p.textAlign = android.graphics.Paint.Align.CENTER; drawText(label.take(1), 72f, 102f, p)
+        }
+        return android.graphics.drawable.BitmapDrawable(ctx.resources, b)
+    }
+
+    @get:Rule val test = org.junit.rules.TestName()
+
     @Before fun setup() {
         val pm = shadowOf(ctx.packageManager)
         apps.forEach { (pkg, label) ->
             val ai = ApplicationInfo().apply { packageName = pkg; nonLocalizedLabel = label; name = label }
+            shadowOf(ctx.packageManager).setApplicationIcon(pkg, fakeIcon(label))
             pm.installPackage(PackageInfo().apply { packageName = pkg; applicationInfo = ai })
         }
         shadowOf(ctx.getSystemService(AppOpsManager::class.java))
@@ -86,7 +101,7 @@ class ScreensTest {
         )
         var t = start + span / 20
         plan.forEach { (pkg, frac) ->
-            val dur = (span * frac).toLong()
+            val dur = (span * frac * (if (test.methodName == "app1") 0.2 else 1.0)).toLong() // app1: un día bueno
             usm.addEvent(EventBuilder.buildEvent().setPackage("android").setTimeStamp(t - 1000).setEventType(UsageEvents.Event.KEYGUARD_HIDDEN).build())
             usm.addEvent(EventBuilder.buildEvent().setPackage(pkg).setTimeStamp(t).setEventType(UsageEvents.Event.ACTIVITY_RESUMED).build())
             usm.addEvent(EventBuilder.buildEvent().setPackage(pkg).setTimeStamp(t + dur).setEventType(UsageEvents.Event.ACTIVITY_PAUSED).build())
@@ -123,7 +138,9 @@ class ScreensTest {
     private var current by androidx.compose.runtime.mutableStateOf<@Composable () -> Unit>({})
     private var started = false
 
-    private fun shot(name: String, content: @Composable () -> Unit) {
+    private fun shot(name: String, content: @Composable () -> Unit) = shot(name, null, content)
+
+    private fun shot(name: String, before: (() -> Unit)?, content: @Composable () -> Unit) {
         rule.runOnUiThread { current = content }
         if (!started) {
             started = true
@@ -131,7 +148,8 @@ class ScreensTest {
         }
         rule.mainClock.autoAdvance = false
         repeat(5) { rule.mainClock.advanceTimeByFrame(); Thread.sleep(100) }
-        repeat(30) { rule.mainClock.advanceTimeBy(100); Thread.sleep(40) }
+        repeat(45) { rule.mainClock.advanceTimeBy(100); Thread.sleep(40) }
+        if (before != null) { before(); repeat(15) { rule.mainClock.advanceTimeBy(100); Thread.sleep(20) } }
         val v = rule.activity.window.decorView
         val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
         v.draw(android.graphics.Canvas(bmp))
@@ -294,6 +312,61 @@ class ScreensTest {
                 modifier = Modifier.fillMaxWidth().padding(top = androidx.compose.ui.unit.Dp(8f))
             )
         }
+    }
+
+    /** La app entera, con su barra de cristal. [index]: hasta qué elemento de la lista se baja. */
+    private fun app(name: String, tab: Int, bg: String = "bg_noche", index: Int = 0) =
+        shot(name, if (index == 0) ({
+            for (i in 1..60) if (rule.onAllNodes(androidx.compose.ui.test.hasText("Leyendo tu uso", substring = true)).fetchSemanticsNodes().isNotEmpty()) { Thread.sleep(50); rule.mainClock.advanceTimeBy(50) }
+        }) else ({
+            // los datos llegan en segundo plano: se espera a que la lista tenga ese elemento
+            for (i in 1..60) try {
+                rule.onAllNodes(androidx.compose.ui.test.hasScrollToIndexAction())[0].performScrollToIndex(index); break
+            } catch (e: IllegalArgumentException) { if (i == 60) throw e; Thread.sleep(50); rule.mainClock.advanceTimeBy(50) }
+        })) {
+            val back = rememberBackdrop().also { backdrop = it }
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+                AppBackground(com.pausa.app.logic.Shop.item(bg)!!.bg!!, Modifier.fillMaxSize().recordInto(back, back.back), dark = P.c.dark)
+                androidx.compose.runtime.key(name) { MainScaffold(back, tab) }
+            }
+        }
+    private var backdrop: Backdrop? = null
+
+    /** El mismo dibujo que hace el móvil: capas por hardware, desenfoque y lente de verdad. */
+    @Test @Config(sdk = [34]) fun appHardware() {
+        app("app_bloqueos", 3)
+        System.setProperty("robolectric.pixelCopyRenderMode", "hardware")
+        val v = rule.activity.window.decorView
+        val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        var res = -1
+        android.view.PixelCopy.request(rule.activity.window, bmp, { res = it }, android.os.Handler(android.os.Looper.getMainLooper()))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(android.view.PixelCopy.SUCCESS, res)
+        FileOutputStream(File(out, "app_hardware.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun app1() = app("app_hoy", 0)
+    @Test fun app1b() = app("app_hoy_2", 0, index = 4)
+    @Test fun app2() { Store.get(ctx).coins = 420; app("app_mascota", 1) }
+    @Test fun app3() = app("app_datos", 2)
+    @Test fun app3b() = app("app_datos_2", 2, index = 6)
+    @Test fun app4() = app("app_bloqueos", 3)
+    @Test fun app4b() = app("app_bloqueos_2", 3, index = 4)
+    @Test fun app5() = app("app_logros", 4)
+    @Test fun app5b() = app("app_logros_2", 4, index = 9)
+    @Test fun app6() { Store.get(ctx).theme = "light"; app("app_claro_hoy", 0) }
+    @Test fun app6b() { Store.get(ctx).theme = "light"; app("app_claro_datos", 2) }
+    @Test fun app6c() { Store.get(ctx).theme = "light"; app("app_claro_bloqueos", 3) }
+    @Test fun app7() = app("app_fondo", 0, "bg_circuito")
+    @Test fun app7b() { Store.get(ctx).theme = "light"; app("app_claro_mascota", 1) }
+
+    /** Con la pantalla quieta, el cristal no puede hacer que se redibuje nada. */
+    @Test fun glassRests() {
+        app("app_bloqueos", 3)
+        rule.mainClock.autoAdvance = false
+        val n = backdrop!!.observe()
+        repeat(20) { rule.mainClock.advanceTimeByFrame(); rule.runOnUiThread { rule.activity.window.decorView.let { v -> v.measure(android.view.View.MeasureSpec.makeMeasureSpec(v.width, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(v.height, android.view.View.MeasureSpec.EXACTLY)) } }; Thread.sleep(10) }
+        assertEquals(n, backdrop!!.observe())
     }
 
     private fun withBg(id: String, content: @Composable () -> Unit): @Composable () -> Unit = {

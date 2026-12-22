@@ -53,7 +53,7 @@ object Notifier {
         if (list.isEmpty()) return
         st.pendingNotify = emptyList()
         list.takeLast(3).forEachIndexed { i, c ->
-            show(ctx, 2000 + (System.currentTimeMillis() % 1000).toInt() + i, "${c.emoji} ${c.title}", c.message)
+            show(ctx, 2000 + (System.currentTimeMillis() % 1000).toInt() + i, c.title, c.message)
         }
     }
 }

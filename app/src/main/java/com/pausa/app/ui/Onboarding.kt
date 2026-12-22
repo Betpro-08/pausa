@@ -15,8 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -68,7 +66,7 @@ fun Onboarding(onDone: () -> Unit) {
                         Spacer(Modifier.height(32.dp))
                         Text("Pausa", style = MaterialTheme.typography.displayLarge, color = P.c.text)
                         Spacer(Modifier.height(8.dp))
-                        Text("Menos pantalla, más vida. Mide tu tiempo, pon límites y celebra cada día que lo consigues.",
+                        Text("Mide tu tiempo de pantalla, pon límites a las apps que te distraen y cuida de Loomy: está mejor cuanto menos usas el móvil.",
                             style = MaterialTheme.typography.bodyLarge, color = P.c.muted)
                         Spacer(Modifier.height(32.dp))
                         Text("¿Cómo te llamas?", color = P.c.text, style = MaterialTheme.typography.titleMedium)
@@ -99,7 +97,7 @@ fun Onboarding(onDone: () -> Unit) {
                             color = P.c.muted, style = MaterialTheme.typography.bodyLarge)
                         Spacer(Modifier.height(20.dp))
                         Panel(onClick = { picker = true }) {
-                            if (distracting.isEmpty()) Text("Ninguna seleccionada · toca para elegir", color = P.c.muted)
+                            if (distracting.isEmpty()) Text("Ninguna. Toca para elegir", color = P.c.muted)
                             distracting.take(8).forEach { pkg ->
                                 Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                     AppIcon(pkg, 30.dp); Spacer(Modifier.width(12.dp))
@@ -116,7 +114,7 @@ fun Onboarding(onDone: () -> Unit) {
         }
         val usageOk = remember(Ui.tick) { Perms.usage(ctx) }
         PrimaryButton(
-            when (page) { 3 -> "Empezar"; 2 -> if (usageOk) "Continuar" else "Continuar sin permiso"; else -> "Continuar" },
+            when (page) { 3 -> "Entrar en Pausa"; 2 -> if (usageOk) "Continuar" else "Continuar sin permiso"; else -> "Continuar" },
             onClick = {
                 when (page) {
                     0 -> st.name = name.trim()
@@ -153,7 +151,7 @@ fun PermissionsPage() {
         if (Build.VERSION.SDK_INT >= 33) launcher.launch(Manifest.permission.POST_NOTIFICATIONS) else Perms.openAppDetails(ctx)
     }
     Spacer(Modifier.height(12.dp))
-    PermissionRow("Bloqueo de apps (accesibilidad)", "Para bloquear apps cuando superas un límite, en un horario o durante el enfoque. Ve a Apps instaladas → Pausa y actívalo.", acc) { Perms.openAccessibility(ctx) }
+    PermissionRow("Bloqueo de apps (accesibilidad)", "Para bloquear apps cuando superas un límite, en un horario o durante el enfoque. Entra en «Apps instaladas», elige Pausa y actívalo.", acc) { Perms.openAccessibility(ctx) }
     if (!acc) {
         Spacer(Modifier.height(12.dp))
         RestrictedHelp()
@@ -164,14 +162,14 @@ fun PermissionsPage() {
 fun RestrictedHelp() {
     val ctx = LocalContext.current
     var open by remember { mutableStateOf(false) }
-    Panel(onClick = { open = !open }) {
+    Panel(onClick = { open = !open }, chevron = false) {
         Text("¿Sale «Ajuste restringido» o no te deja activarlo?", color = P.c.warn, fontWeight = FontWeight.Medium)
         if (open) {
             Spacer(Modifier.height(8.dp))
             Text("Android protege la accesibilidad en las apps instaladas fuera de la Play Store. Para permitirlo:\n\n" +
                 "1. Intenta activarlo una vez en Accesibilidad (saldrá el aviso).\n" +
                 "2. Pulsa el botón de abajo para abrir la info de Pausa.\n" +
-                "3. Toca ⋮ (arriba a la derecha) → «Permitir ajustes restringidos».\n" +
+                "3. Toca el menú ⋮ de arriba a la derecha y elige «Permitir ajustes restringidos».\n" +
                 "4. Vuelve a Accesibilidad y activa Pausa.", color = P.c.muted)
             Spacer(Modifier.height(12.dp))
             PrimaryButton("Abrir info de Pausa", { Perms.openAppDetails(ctx) })
@@ -184,8 +182,8 @@ fun RestrictedHelp() {
 @Composable
 fun PermissionRow(title: String, desc: String, granted: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(P.c.surface)
-            .clickable(enabled = !granted, onClick = onClick).padding(16.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .clickable(enabled = !granted, onClick = onClick).heightIn(min = 56.dp).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
@@ -195,7 +193,7 @@ fun PermissionRow(title: String, desc: String, granted: Boolean, onClick: () -> 
         }
         Spacer(Modifier.width(12.dp))
         if (granted) Box(Modifier.size(30.dp).clip(CircleShape).background(P.c.accent), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.Check, null, tint = P.c.onAccent, modifier = Modifier.size(18.dp))
+            Glyph(com.pausa.app.R.drawable.g_ok, 20.dp, P.c.onAccent, "Concedido")
         } else Text("Activar", color = P.c.accent, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
     }
 }

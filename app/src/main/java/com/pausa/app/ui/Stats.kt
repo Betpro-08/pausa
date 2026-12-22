@@ -5,10 +5,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import com.pausa.app.R
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -51,19 +48,20 @@ fun StatsScreen(onOpenApp: (String) -> Unit) {
         }
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)) {
+    val w = week // se lee antes de montar la lista para que no cambie a mitad
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = screenPadding()) {
         item {
             Text("Estadísticas", style = MaterialTheme.typography.headlineMedium, color = P.c.text, modifier = Modifier.padding(top = 8.dp, bottom = 12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton({ weekOffset++ }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Anterior", tint = P.c.text) }
+                IconButton({ weekOffset++ }) { Glyph(R.drawable.g_atras, desc = "Semana anterior") }
                 val f = DateTimeFormatter.ofPattern("d MMM", ES)
                 Text(
-                    when (weekOffset) { 0 -> "Esta semana"; 1 -> "Semana pasada"; else -> "${monday.format(f)} – ${monday.plusDays(6).format(f)}" },
+                    when (weekOffset) { 0 -> "Esta semana"; 1 -> "Semana pasada"; else -> "${monday.format(f)} al ${monday.plusDays(6).format(f)}" },
                     Modifier.weight(1f), color = P.c.text, style = MaterialTheme.typography.titleMedium,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
                 IconButton({ if (weekOffset > 0) weekOffset-- }, enabled = weekOffset > 0) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Siguiente", tint = if (weekOffset > 0) P.c.text else P.c.surface2)
+                    Glyph(R.drawable.g_chevron, desc = "Semana siguiente", tint = if (weekOffset > 0) P.c.text else P.c.line)
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -74,9 +72,14 @@ fun StatsScreen(onOpenApp: (String) -> Unit) {
             }
             Spacer(Modifier.height(12.dp))
         }
-        val w = week
         if (w == null) {
-            item { Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = P.c.accent) } }
+            item {
+                Column(Modifier.fillMaxWidth().height(200.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = P.c.accent)
+                    Spacer(Modifier.height(12.dp))
+                    Text("Leyendo tu uso de la semana", color = P.c.muted)
+                }
+            }
             return@LazyColumn
         }
         val counted = w.filterIndexed { i, _ -> !monday.plusDays(i.toLong()).isAfter(today) }.filter { it.totalMs > 0 || it.pickups > 0 }
@@ -88,8 +91,8 @@ fun StatsScreen(onOpenApp: (String) -> Unit) {
                     1 -> "${counted.sumOf { it.pickups } / n}" to "Total: ${counted.sumOf { it.pickups }} desbloqueos"
                     else -> "${counted.sumOf { it.opens } / n}" to "Total: ${counted.sumOf { it.opens }} aperturas"
                 }
-                Text("MEDIA DIARIA", style = MaterialTheme.typography.labelMedium, color = P.c.muted)
-                Text(if (counted.isEmpty()) "—" else avgTxt, fontSize = 32.sp, fontWeight = FontWeight.SemiBold, color = P.c.text)
+                Text("Media diaria", style = MaterialTheme.typography.bodyLarge, color = P.c.muted)
+                Text(if (counted.isEmpty()) "Sin datos" else avgTxt, fontSize = 40.sp, lineHeight = 46.sp, fontWeight = FontWeight.SemiBold, color = P.c.text)
                 Text(totalTxt, color = P.c.muted)
                 Spacer(Modifier.height(18.dp))
                 val values = w.map { when (metric) { 0 -> it.totalMs.toFloat(); 1 -> it.pickups.toFloat(); else -> it.opens.toFloat() } }
@@ -107,14 +110,14 @@ fun StatsScreen(onOpenApp: (String) -> Unit) {
         item {
             SectionTitle(if (date == today) "Hoy" else "${dayName(date.dayOfWeek)} ${date.dayOfMonth}")
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatTile("TIEMPO", com.pausa.app.logic.fmtDurShort(sd.totalMs), null, Modifier.weight(1f))
-                StatTile("DESBLOQ.", "${sd.pickups}", null, Modifier.weight(1f))
-                StatTile("APERT.", "${sd.opens}", null, Modifier.weight(1f))
+                StatTile("Tiempo", com.pausa.app.logic.fmtDurShort(sd.totalMs), null, Modifier.weight(1f))
+                StatTile("Desbloqueos", "${sd.pickups}", null, Modifier.weight(1f))
+                StatTile("Aperturas", "${sd.opens}", null, Modifier.weight(1f))
             }
             Spacer(Modifier.height(12.dp))
         }
         val maxMs = sd.apps.firstOrNull()?.ms ?: 1L
-        if (sd.apps.isEmpty()) item { Panel { Text(if (date.isAfter(today)) "Este día aún no ha llegado." else "No hay datos de este día.", color = P.c.muted) } }
+        if (sd.apps.isEmpty()) item { Panel { Text(if (date.isAfter(today)) "Este día aún no ha llegado." else "Android no guardó datos de este día.", color = P.c.muted) } }
         items(sd.apps.take(30), key = { it.pkg }) { a ->
             AppRow(a.pkg, Apps.label(ctx, a.pkg), com.pausa.app.logic.opensText(a.opens), a.ms.toFloat() / maxMs, fmtDur(a.ms)) { onOpenApp(a.pkg) }
         }
@@ -135,28 +138,29 @@ fun AppDetailScreen(pkg: String, onBack: () -> Unit) {
     val limit = remember(tick) { st.limitFor(pkg) }
     val distracting = remember(tick) { pkg in st.distracting }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)) {
+    val loaded = days
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = screenPadding()) {
         item {
-            IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Atrás", tint = P.c.text) }
+            IconButton(onBack) { Glyph(R.drawable.g_atras, desc = "Atrás") }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
                 AppIcon(pkg, 56.dp)
                 Spacer(Modifier.width(16.dp))
                 Text(Apps.label(ctx, pkg), style = MaterialTheme.typography.headlineMedium, color = P.c.text)
             }
         }
-        val d = days ?: return@LazyColumn
+        val d = loaded ?: return@LazyColumn
         val t = d.last().app(pkg)
         item {
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val lr = limit?.takeIf { it.minutes > 0 }?.let { (t?.ms ?: 0L).toFloat() / (it.minutes * 60_000L) }
-                StatTile("HOY", if ((t?.ms ?: 0L) == 0L) "0 min" else fmtDur(t?.ms ?: 0L),
+                StatTile("Hoy", if ((t?.ms ?: 0L) == 0L) "0 min" else fmtDur(t?.ms ?: 0L),
                     limit?.takeIf { it.minutes > 0 }?.let { "de ${fmtDur(it.minutes * 60_000L)}" }, Modifier.weight(1f), lr, ratioColor(lr ?: 0f))
                 val granted = st.grantedToday(pkg)
                 val or = limit?.takeIf { it.opens > 0 }?.let { granted.toFloat() / it.opens }
                 if (limit != null && limit.opens > 0)
-                    StatTile("APERTURAS", "${maxOf(0, limit.opens - granted)}", "restantes de ${limit.opens}", Modifier.weight(1f), or, ratioColor(or ?: 0f))
-                else StatTile("APERTURAS", "${t?.opens ?: 0}", "hoy", Modifier.weight(1f))
+                    StatTile("Aperturas", "${maxOf(0, limit.opens - granted)}", "restantes de ${limit.opens}", Modifier.weight(1f), or, ratioColor(or ?: 0f))
+                else StatTile("Aperturas", "${t?.opens ?: 0}", "hoy", Modifier.weight(1f))
             }
         }
         item {
@@ -164,7 +168,7 @@ fun AppDetailScreen(pkg: String, onBack: () -> Unit) {
             Panel {
                 val vals = d.map { (it.app(pkg)?.ms ?: 0L).toFloat() }
                 val avg = vals.sum() / 7f
-                Text("Media: ${fmtDur(avg.toLong())} al día · ${d.sumOf { it.app(pkg)?.opens ?: 0 }} aperturas", color = P.c.muted)
+                Text("Media de ${fmtDur(avg.toLong())} al día y ${d.sumOf { it.app(pkg)?.opens ?: 0 }} aperturas", color = P.c.muted)
                 Spacer(Modifier.height(14.dp))
                 BarChart(vals, (6 downTo 0).map { dayShort(today.minusDays(it.toLong()).dayOfWeek.value) },
                     selected = 6, goal = limit?.takeIf { it.minutes > 0 }?.let { it.minutes * 60_000f }, height = 130.dp)
@@ -182,16 +186,8 @@ fun AppDetailScreen(pkg: String, onBack: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Panel {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("App que distrae", color = P.c.text, style = MaterialTheme.typography.titleMedium)
-                        Text("Se bloquea durante las sesiones de enfoque", color = P.c.muted, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Switch(distracting, { on ->
-                        st.distracting = if (on) st.distracting + pkg else st.distracting - pkg; Ui.bump()
-                    })
-                }
+            SwitchRow("App que distrae", "Se bloquea durante las sesiones de enfoque", distracting) { on ->
+                st.distracting = if (on) st.distracting + pkg else st.distracting - pkg; Ui.bump()
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -203,7 +199,7 @@ fun limitText(l: AppLimit): String = listOfNotNull(
     if (l.minutes > 0) "${fmtDur(l.minutes * 60_000L)} al día" else null,
     if (l.opens > 0) "${l.opens} aperturas al día" + (if (l.perOpen > 0) " de ${fmtDur(l.perOpen * 60_000L)}" else "") else null,
     nextOpensText(l),
-).joinToString(" · ").ifEmpty { "Sin límite" }
+).joinToString(", ").ifEmpty { "Sin límite" }
 
 /** "Desde mañana: 3 aperturas" cuando hay un cambio de aperturas pendiente. */
 fun nextOpensText(l: AppLimit): String? = l.nextOpens?.let {
@@ -232,7 +228,7 @@ fun LimitDialog(pkg: String, existing: AppLimit?, onDismiss: () -> Unit) {
                 Slider(opens, { opens = it.toInt().toFloat() }, valueRange = 0f..30f)
                 val todayOpens = existing?.opens ?: 0
                 androidx.compose.animation.AnimatedVisibility(todayOpens > 0 && opens.toInt() != todayOpens) {
-                    Text("📅 Este cambio se aplicará mañana. Hoy sigues con $todayOpens ${if (todayOpens == 1) "apertura" else "aperturas"}.",
+                    Text("Este cambio se aplicará mañana. Hoy sigues con $todayOpens ${if (todayOpens == 1) "apertura" else "aperturas"}.",
                         color = P.c.accent, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 10.dp))
                 }
                 if (opens.toInt() > 0) {

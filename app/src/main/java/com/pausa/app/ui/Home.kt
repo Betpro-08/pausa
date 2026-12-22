@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -15,6 +13,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.style.TextAlign
+import com.pausa.app.R
+import com.pausa.app.logic.Mood
+import com.pausa.app.logic.Pet
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pausa.app.data.Apps
@@ -39,7 +42,7 @@ import java.time.format.DateTimeFormatter
 private class HomeData(val today: DayStats, val weekAvg: Long, val yesterday: DayStats)
 
 @Composable
-fun HomeScreen(onOpenApp: (String) -> Unit, onSettings: () -> Unit, onGoFocus: () -> Unit, onGoPet: () -> Unit = {}) {
+fun HomeScreen(onOpenApp: (String) -> Unit, onSettings: () -> Unit, onGoFocus: () -> Unit, onGoPet: () -> Unit = {}, onGoAwards: () -> Unit = {}) {
     val ctx = LocalContext.current
     val st = Store.get(ctx)
     val tick = Ui.tick
@@ -55,7 +58,8 @@ fun HomeScreen(onOpenApp: (String) -> Unit, onSettings: () -> Unit, onGoFocus: (
     val accOk = remember(tick) { Perms.accessibility(ctx) }
     var showAll by remember { mutableStateOf(false) }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)) {
+    val d = data
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = screenPadding()) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp, bottom = 12.dp)) {
                 Column(Modifier.weight(1f)) {
@@ -65,12 +69,12 @@ fun HomeScreen(onOpenApp: (String) -> Unit, onSettings: () -> Unit, onGoFocus: (
                     Text(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM", ES)).replaceFirstChar { it.uppercase() },
                         color = P.c.muted, style = MaterialTheme.typography.bodyMedium)
                 }
-                IconButton(onSettings) { Icon(Icons.Outlined.Settings, "Ajustes", tint = P.c.muted) }
+                IconButton(onSettings) { Glyph(R.drawable.g_modos, desc = "Ajustes") }
             }
         }
 
         if (!usageOk || !accOk) item {
-            Panel(Modifier.padding(bottom = 12.dp), onClick = { if (!usageOk) Perms.openUsage(ctx) else Perms.openAccessibility(ctx) }) {
+            Panel(Modifier.padding(bottom = 12.dp), box = true, onClick = { if (!usageOk) Perms.openUsage(ctx) else Perms.openAccessibility(ctx) }) {
                 Text(if (!usageOk) "Falta el permiso de acceso al uso" else "El bloqueo de apps está desactivado",
                     color = P.c.warn, fontWeight = FontWeight.SemiBold)
                 Text(if (!usageOk) "Sin él no podemos medir tu tiempo de pantalla. Toca para activarlo."
@@ -78,70 +82,61 @@ fun HomeScreen(onOpenApp: (String) -> Unit, onSettings: () -> Unit, onGoFocus: (
             }
         }
 
-        val d = data
         if (d == null) {
-            item { Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = P.c.accent) } }
+            item {
+                Column(Modifier.fillMaxWidth().height(300.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = P.c.accent)
+                    Spacer(Modifier.height(12.dp))
+                    Text("Leyendo tu uso de hoy", color = P.c.muted)
+                }
+            }
             return@LazyColumn
         }
         val t = d.today
         val goal = st.goalMs
         val ratio = if (goal > 0) t.totalMs.toFloat() / goal else 0f
 
-        // Anillo principal
+        // Loomy dentro del anillo: lo primero que se ve es cómo está, y debajo cuánto llevas
         item {
-            Panel(padding = 24.dp) {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    ProgressRing(ratio, ratioColor(ratio), 220.dp, 16.dp) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Tiempo de pantalla", color = P.c.muted, style = MaterialTheme.typography.labelMedium)
-                            Text(if (t.totalMs == 0L) "0 min" else fmtDur(t.totalMs), fontSize = 34.sp, fontWeight = FontWeight.SemiBold, color = P.c.text)
-                            Text("de ${fmtDur(goal)}", color = P.c.muted)
-                        }
+            val pet by rememberPetState()
+            val look = remember(tick) { Pet.look(ctx) }
+            Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                ProgressRing(ratio, ratioColor(ratio), 268.dp, 14.dp) {
+                    Box(Modifier.size(216.dp).clip(CircleShape).clickable(onClickLabel = "Ver a ${st.petName}", onClick = onGoPet), contentAlignment = Alignment.Center) {
+                        PetView(pet?.mood ?: Mood.CALM, look, 188.dp, Modifier.offset(y = (-8).dp))
                     }
                 }
-                Spacer(Modifier.height(18.dp))
-                val msg = when {
-                    ratio >= 1f -> "Has superado tu objetivo en ${fmtDur(t.totalMs - goal)}. Aún puedes cerrar bien el día."
+                Spacer(Modifier.height(14.dp))
+                Text(if (t.totalMs == 0L) "0 min" else fmtDur(t.totalMs), fontSize = 46.sp, lineHeight = 50.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.SemiBold, color = P.c.text)
+                Text("de pantalla, con ${fmtDur(goal)} de objetivo", color = P.c.muted, style = MaterialTheme.typography.bodyLarge)
+                Spacer(Modifier.height(14.dp))
+                Text(when {
+                    ratio >= 1f -> "Te has pasado ${fmtDur(t.totalMs - goal)}. Dejar el móvil ahora aún ayuda a ${st.petName}."
                     ratio >= 0.8f -> "Casi en el límite: te quedan ${fmtDur(goal - t.totalMs)}."
-                    ratio >= 0.4f -> "Vas bien. Te quedan ${fmtDur(goal - t.totalMs)} para tu objetivo."
-                    else -> "¡Gran comienzo! Sigue así y hoy sumarás a tu racha."
-                }
-                Text(msg, color = P.c.text, style = MaterialTheme.typography.bodyLarge)
+                    ratio >= 0.4f -> "Vas bien. Te quedan ${fmtDur(goal - t.totalMs)}."
+                    else -> "Te quedan ${fmtDur(goal - t.totalMs)}. Si sigues así, hoy suma a tu racha."
+                }, color = P.c.text, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
                 if (d.weekAvg > 0) {
                     // Comparación con la media de la semana a esta misma hora del día
                     val frac = ((System.currentTimeMillis() - t.dayStart).toFloat() / 86_400_000f).coerceIn(0.05f, 1f)
                     val expected = (d.weekAvg * frac).toLong()
                     val diff = if (expected > 0) ((t.totalMs - expected) * 100 / expected).toInt() else 0
-                    Spacer(Modifier.height(6.dp))
                     Text(
-                        if (diff <= 0) "↓ ${-diff} % menos que tu media a esta hora" else "↑ $diff % más que tu media a esta hora",
-                        color = if (diff <= 0) P.c.accent else P.c.warn, style = MaterialTheme.typography.bodyMedium
+                        when { diff == 0 -> "Igual que tu media a esta hora"; diff < 0 -> "${-diff} % menos que tu media a esta hora"; else -> "$diff % más que tu media a esta hora" },
+                        color = if (diff <= 0) P.c.accent else P.c.warn, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center
                     )
                 }
             }
-        }
-
-        // Mascota
-        item {
-            Spacer(Modifier.height(12.dp))
-            PetCard(onGoPet)
-        }
-
-        // Tarjetas
-        item {
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                val pr = t.pickups.toFloat() / st.pickupGoal.coerceAtLeast(1)
-                StatTile("DESBLOQUEOS", "${t.pickups}", "objetivo ${st.pickupGoal}", Modifier.weight(1f), pr, ratioColor(pr))
-                StatTile("APERTURAS", "${t.opens}", "en ${t.apps.count { it.opens > 0 }} apps", Modifier.weight(1f))
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatTile("RACHA", "🔥 ${st.streak}", "mejor: ${st.bestStreak} días", Modifier.weight(1f))
-                val lv = Gamification.level(st.points)
-                StatTile("NIVEL ${lv.n}", "${st.points} pts", lv.name, Modifier.weight(1f),
-                    (st.points - lv.from).toFloat() / (lv.to - lv.from))
-            }
+            Spacer(Modifier.height(20.dp))
+            val s = pet
+            if (s != null) FactRow(R.drawable.g_loomy, "${st.petName}: ${s.mood.label.lowercase()}", "Salud sobre 100", "${s.health}", moodColor(s.mood), onGoPet)
+            val pr = t.pickups.toFloat() / st.pickupGoal.coerceAtLeast(1)
+            FactRow(R.drawable.g_movil, "Desbloqueos", "Tu máximo es ${st.pickupGoal}", "${t.pickups}", if (pr >= 0.8f) ratioColor(pr) else P.c.text)
+            val n = t.apps.count { it.opens > 0 }
+            FactRow(R.drawable.g_puerta, "Aperturas", if (n == 1) "En 1 app" else "En $n apps", "${t.opens}")
+            FactRow(R.drawable.g_fuego, "Racha", "La mejor, ${st.bestStreak} ${if (st.bestStreak == 1) "día" else "días"}", "${st.streak} ${if (st.streak == 1) "día" else "días"}", onClick = onGoAwards)
+            val lv = Gamification.level(st.points)
+            FactRow(R.drawable.g_arbol, "Nivel ${lv.n}, ${lv.name.lowercase()}", "Faltan ${lv.to - st.points} puntos para el ${lv.n + 1}", "${st.points}", onClick = onGoAwards)
         }
 
         // Enfoque
@@ -152,21 +147,21 @@ fun HomeScreen(onOpenApp: (String) -> Unit, onSettings: () -> Unit, onGoFocus: (
             if (active && f != null) {
                 var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
                 LaunchedEffect(f.endAt) { while (now < f.endAt) { delay(1000); now = System.currentTimeMillis() } ; Ui.bump() }
-                Panel(onClick = onGoFocus) {
-                    Text("ENFOQUE EN CURSO", style = MaterialTheme.typography.labelMedium, color = P.c.accent)
+                Panel(onClick = onGoFocus, box = true, chevron = false) {
+                    Text("Enfoque en curso", style = MaterialTheme.typography.titleMedium, color = P.c.accent)
                     Spacer(Modifier.height(4.dp))
                     Text(fmtCountdown(f.endAt - now), fontSize = 30.sp, fontWeight = FontWeight.SemiBold, color = P.c.text)
                     Spacer(Modifier.height(10.dp))
                     Bar((now - f.startAt).toFloat() / (f.endAt - f.startAt), P.c.accent)
                 }
             } else {
-                Panel(onClick = onGoFocus) {
+                Panel(onClick = onGoFocus, box = true, chevron = false) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Sesión de enfoque", color = P.c.text, style = MaterialTheme.typography.titleMedium)
-                            Text("Bloquea tus distracciones un rato y gana puntos", color = P.c.muted, style = MaterialTheme.typography.bodyMedium)
+                            Text("Bloquea las apps que te distraen y gana un punto por minuto", color = P.c.muted, style = MaterialTheme.typography.bodyMedium)
                         }
-                        Box(Modifier.clip(CircleShape).background(P.c.accent).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Box(Modifier.clip(RoundedCornerShape(14.dp)).background(P.c.accent).padding(horizontal = 16.dp, vertical = 12.dp)) {
                             Text("Empezar", color = P.c.onAccent, fontWeight = FontWeight.SemiBold)
                         }
                     }
@@ -191,18 +186,18 @@ fun HomeScreen(onOpenApp: (String) -> Unit, onSettings: () -> Unit, onGoFocus: (
         // Apps
         item {
             SectionTitle("Apps más usadas hoy") {
-                if (t.apps.size > 6) Text(if (showAll) "Ver menos" else "Ver todas", color = P.c.accent,
-                    modifier = Modifier.clickable { showAll = !showAll })
+                if (t.apps.size > 6) Text(if (showAll) "Ver menos" else "Ver todas", color = P.c.accent, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { showAll = !showAll }.padding(horizontal = 8.dp, vertical = 12.dp))
             }
         }
         val maxMs = t.apps.firstOrNull()?.ms ?: 1L
         val list = if (showAll) t.apps else t.apps.take(6)
-        if (list.isEmpty()) item { Panel { Text("Aún no hay uso registrado hoy.", color = P.c.muted) } }
+        if (list.isEmpty()) item { Panel { Text("Aún no has usado ninguna app hoy. Aparecerán aquí en cuanto abras una.", color = P.c.muted) } }
         items(list, key = { it.pkg }) { a ->
             val lim = st.limitFor(a.pkg)
             val limTxt = lim?.let { l ->
-                if (l.opens > 0) " · quedan ${maxOf(0, l.opens - st.grantedToday(l.pkg))}/${l.opens}"
-                else if (l.minutes > 0) " · límite ${fmtDur(l.minutes * 60_000L)}" else ""
+                if (l.opens > 0) ", quedan ${maxOf(0, l.opens - st.grantedToday(l.pkg))} de ${l.opens}"
+                else if (l.minutes > 0) ", límite de ${fmtDur(l.minutes * 60_000L)}" else ""
             } ?: ""
             AppRow(a.pkg, Apps.label(ctx, a.pkg), com.pausa.app.logic.opensText(a.opens) + limTxt, a.ms.toFloat() / maxMs, fmtDur(a.ms)) { onOpenApp(a.pkg) }
         }
@@ -216,7 +211,7 @@ fun shareText(ctx: android.content.Context): String {
     val t = UsageRepo.today(ctx)
     val lv = Gamification.level(st.points)
     return "Hoy llevo ${fmtDur(t.totalMs)} de pantalla y ${t.pickups} desbloqueos con Pausa." +
-        (if (st.streak > 0) " Racha de ${st.streak} días 🔥." else "") +
+        (if (st.streak > 0) " Racha de ${st.streak} días." else "") +
         " Nivel ${lv.n} (${lv.name}) · ${st.points} puntos." +
-        (if (Blocker.focusActive(ctx)) " Ahora mismo estoy en una sesión de enfoque 🎯." else "")
+        (if (Blocker.focusActive(ctx)) " Ahora mismo estoy en una sesión de enfoque." else "")
 }

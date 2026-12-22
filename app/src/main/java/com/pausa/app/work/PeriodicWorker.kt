@@ -53,7 +53,7 @@ class PeriodicWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
             if (st.notifDaily && LocalTime.now().hour >= 21 && !st.flag("sum_$date")) {
                 st.setFlag("sum_$date")
                 val top = s.apps.firstOrNull()?.let { " La que más: ${com.pausa.app.data.Apps.label(ctx, it.pkg)} (${fmtDur(it.ms)})." } ?: ""
-                val ok = if (s.totalMs <= goal) "Vas dentro de tu objetivo 🎉" else "Hoy te has pasado un poco, mañana más."
+                val ok = if (s.totalMs <= goal) "Vas dentro de tu objetivo." else "Hoy te has pasado un poco, mañana más."
                 Notifier.show(ctx, 12, "Tu día en Pausa",
                     "${fmtDur(s.totalMs)} de pantalla, ${s.pickups} desbloqueos y ${s.opens} aperturas.$top $ok")
             }

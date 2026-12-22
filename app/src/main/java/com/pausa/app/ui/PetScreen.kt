@@ -10,14 +10,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.alpha
+import com.pausa.app.R
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -79,7 +77,7 @@ fun CoinPill(coins: Int, modifier: Modifier = Modifier) {
         modifier.clip(CircleShape).background(P.c.surface2).padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("🌱", fontSize = 14.sp)
+        Glyph(R.drawable.g_semilla, 18.dp, desc = "Semillas")
         Spacer(Modifier.width(6.dp))
         Text("$coins", color = P.c.text, fontWeight = FontWeight.SemiBold)
     }
@@ -98,24 +96,24 @@ fun PetScreen(initialSection: Int = 0) {
     LaunchedEffect(section) { if (section != 1) Ui.previewBg = null }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 18.dp, top = 20.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(remember(tick) { st.petName }, style = MaterialTheme.typography.headlineMedium, color = P.c.text, modifier = Modifier.weight(1f))
             val nChests = remember(tick) { st.chests.size }
             if (nChests > 0) {
                 Row(Modifier.clip(CircleShape).background(P.c.surface2).clickable { section = 2 }.padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text("🎴", fontSize = 14.sp); Spacer(Modifier.width(6.dp)); Text("$nChests", color = P.c.text, fontWeight = FontWeight.SemiBold)
+                    Glyph(R.drawable.g_carta, 18.dp, desc = "Sobres sin abrir"); Spacer(Modifier.width(6.dp)); Text("$nChests", color = P.c.text, fontWeight = FontWeight.SemiBold)
                 }
                 Spacer(Modifier.width(8.dp))
             }
             CoinPill(coins)
         }
         Row(
-            Modifier.padding(horizontal = 18.dp).fillMaxWidth().clip(CircleShape).background(P.c.surface).padding(4.dp)
+            Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(P.c.surface).padding(4.dp)
         ) {
             listOf("Mascota", "Tienda", "Misiones").forEachIndexed { i, label ->
                 Box(
-                    Modifier.weight(1f).clip(CircleShape).background(if (section == i) P.c.surface2 else Color.Transparent)
+                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (section == i) P.c.surface2 else Color.Transparent)
                         .clickable { section = i }.padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -140,7 +138,7 @@ private fun PetHome() {
     val look = remember(tick) { Pet.look(ctx) }
     var rename by remember { mutableStateOf(false) }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = screenPadding()) {
         item {
             val s = state
             Panel(padding = 22.dp) {
@@ -149,14 +147,14 @@ private fun PetHome() {
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     Text(st.petName, style = MaterialTheme.typography.titleLarge, color = P.c.text)
-                    IconButton({ rename = true }) { Icon(Icons.Default.Edit, "Cambiar nombre", tint = P.c.muted, modifier = Modifier.size(18.dp)) }
+                    IconButton({ rename = true }) { Glyph(R.drawable.g_editar, 20.dp, P.c.muted, "Cambiar nombre") }
                 }
                 if (s != null) {
                     Text(s.mood.label, color = moodColor(s.mood), fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                     Text(s.mood.phrase, color = P.c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(18.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("SALUD", style = MaterialTheme.typography.labelMedium, color = P.c.muted, modifier = Modifier.weight(1f))
+                        Text("Salud", style = MaterialTheme.typography.titleMedium, color = P.c.text, modifier = Modifier.weight(1f))
                         Text("${s.health} / 100", color = P.c.text, fontWeight = FontWeight.Medium)
                     }
                     Spacer(Modifier.height(8.dp))
@@ -178,7 +176,7 @@ private fun PetHome() {
                             Box(Modifier.clip(CircleShape).background(if (on) P.c.surface2 else Color.Transparent).padding(2.dp)) {
                                 PetView(m, look, 54.dp, animate = false)
                             }
-                            Text(m.label, fontSize = 11.sp, color = if (on) P.c.text else P.c.muted, textAlign = TextAlign.Center, lineHeight = 13.sp)
+                            Text(m.label.removePrefix("Se encuentra ").replaceFirstChar { it.uppercase() }, fontSize = 12.sp, color = if (on) P.c.text else P.c.muted, textAlign = TextAlign.Center, lineHeight = 13.sp)
                         }
                     }
                 }
@@ -265,10 +263,10 @@ fun ShopSection(initialKind: Int = 0, initialTry: String? = null) {
     val coins = remember(tick) { st.coins }
     LaunchedEffect(trying) { Ui.previewBg = tryItem?.takeIf { it.kind == "bg" }?.id }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = screenPadding()) {
         item {
             // Probador
-            Panel(padding = 18.dp) {
+            Panel(padding = 18.dp, box = true) {
                 val shown = tryItem?.let { withItem(look, it) } ?: look
                 Box(Modifier.fillMaxWidth().height(170.dp), contentAlignment = Alignment.Center) {
                     if (kind == "bg") {
@@ -290,11 +288,11 @@ fun ShopSection(initialKind: Int = 0, initialTry: String? = null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(tryItem.name, color = P.c.text, style = MaterialTheme.typography.titleLarge)
-                            Text(listOf(Shop.kindName(tryItem.kind), tryItem.tag).filter { it.isNotEmpty() }.joinToString(" · "),
+                            Text(listOf(Shop.kindName(tryItem.kind), tryItem.tag.lowercase()).filter { it.isNotEmpty() }.joinToString(", "),
                                 color = P.c.muted, style = MaterialTheme.typography.bodyMedium)
                             RarityLabel(tryItem.rarity)
                         }
-                        if (!owned) Text("🌱 ${tryItem.price}", color = P.c.text, fontWeight = FontWeight.SemiBold)
+                        if (!owned) CoinPill(tryItem.price)
                     }
                     Spacer(Modifier.height(12.dp))
                     when {
@@ -327,10 +325,10 @@ fun ShopSection(initialKind: Int = 0, initialTry: String? = null) {
                 Row(Modifier.padding(top = 10.dp, bottom = 8.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(10.dp).clip(CircleShape).background(Color(r.color)))
                     Spacer(Modifier.width(8.dp))
-                    Text(r.label.uppercase(), color = Color(r.color), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text(r.label, color = rarityText(r), style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (r == Rarity.MITICO) "Solo en la tienda · nunca sale en sobres" else "${list.count { Shop.owns(st, it.id) }}/${list.size}",
-                        color = P.c.muted, fontSize = 12.sp)
+                    Text(if (r == Rarity.MITICO) "Solo en la tienda, nunca en sobres" else "Tienes ${list.count { Shop.owns(st, it.id) }} de ${list.size}",
+                        color = P.c.muted, fontSize = 13.sp)
                 }
             }
             items(list.chunked(cols), key = { row -> "r_" + row.first().id }) { row ->
@@ -350,7 +348,7 @@ fun ShopSection(initialKind: Int = 0, initialTry: String? = null) {
 
 @Composable
 fun RarityLabel(r: Rarity) {
-    Text(r.label, color = Color(r.color), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+    Text(r.label, color = rarityText(r), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
 }
 
 @Composable
@@ -373,11 +371,11 @@ private fun ShopTile(item: ShopItem, look: PetLook, owned: Boolean, equipped: Bo
         }
         Spacer(Modifier.height(4.dp))
         Text(item.name, fontSize = 12.sp, color = P.c.text, maxLines = 1)
-        Text(
-            when { equipped -> "Puesto"; owned -> "Tuyo"; else -> "🌱 ${item.price}" },
-            fontSize = 11.sp, color = when { equipped -> P.c.accent; owned -> P.c.text; else -> P.c.muted }, maxLines = 1,
-            fontWeight = FontWeight.Medium,
-        )
+        val col = when { equipped -> P.c.accent; owned -> P.c.text; else -> P.c.muted }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!equipped && !owned) { Glyph(R.drawable.g_semilla, 14.dp, col); Spacer(Modifier.width(3.dp)) }
+            Text(when { equipped -> "Puesto"; owned -> "Tuyo"; else -> "${item.price}" }, fontSize = 12.sp, color = col, maxLines = 1, fontWeight = FontWeight.Medium)
+        }
     }
 }
 
@@ -397,10 +395,10 @@ private fun MissionsSection() {
         }
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = screenPadding()) {
         item {
-            Text("Las misiones dan sobres 🎴 con cartas (y alguna, unas semillas 🌱): cuanto más mejores, mejor sobre.", color = P.c.muted, style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(horizontal = 4.dp))
+            Text("Las misiones dan sobres de cartas y alguna da semillas. Cuanto más mejoras, mejor es el sobre.", color = P.c.muted, style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = 0.dp))
             SectionTitle("Tus sobres")
             PacksPanel()
             SectionTitle("Misiones de hoy")
@@ -408,48 +406,46 @@ private fun MissionsSection() {
         items(daily, key = { "d" + it.id }) { m ->
             val claimed = remember(tick) { Shop.claimed(st, m) }
             val ok = done[m.id] == true
-            Panel(Modifier.padding(bottom = 10.dp)) {
+            Panel {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(Shop.dailyTitle(st, m), color = P.c.text, style = MaterialTheme.typography.titleMedium)
                         if (m.chest) {
                             val (imp, tier) = chestNow[m.id] ?: (null to null)
                             Text(when {
-                                tier != null -> "🎴 Te toca: ${tier.label.lowercase()}"
-                                imp != null && m.id != "c_focus" -> "🎴 Sobre · ahora vas un ${kotlin.math.abs((imp * 100).toInt())} % ${if (imp >= 0) "mejor" else "peor"} que tu media"
-                                else -> "🎴 Sobre de cartas"
+                                tier != null -> "Te toca un ${tier.label.lowercase()}"
+                                imp != null && m.id != "c_focus" -> "Sobre de cartas. Ahora vas un ${kotlin.math.abs((imp * 100).toInt())} % ${if (imp >= 0) "mejor" else "peor"} que tu media"
+                                else -> "Sobre de cartas"
                             }, color = if (tier != null || claimed) P.c.accent else P.c.muted, style = MaterialTheme.typography.bodyMedium)
-                            Text(m.hint, color = P.c.muted, fontSize = 11.sp, lineHeight = 14.sp)
+                            Text(m.hint, color = P.c.muted, fontSize = 13.sp, lineHeight = 17.sp)
                         } else {
-                            Text(m.pack?.let { "🎴 ${it.label}" } ?: "🌱 ${m.coins} semillas", color = if (claimed) P.c.accent else P.c.muted, style = MaterialTheme.typography.bodyMedium)
+                            Text(m.pack?.let { it.label } ?: "${m.coins} semillas", color = if (claimed) P.c.accent else P.c.muted, style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                     Spacer(Modifier.width(10.dp))
                     when {
-                        claimed -> Text(if (m.chest || m.pack != null) "Sobre ✓" else "Cobrada ✓", color = P.c.accent, fontWeight = FontWeight.Medium)
+                        claimed -> Text(if (m.chest || m.pack != null) "Sobre recogido" else "Recogida", color = P.c.accent, fontWeight = FontWeight.Medium)
                         ok -> Button({ if (Shop.claim(ctx, m)) Ui.bump() }, shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = P.c.accent, contentColor = P.c.onAccent)) { Text("Reclamar") }
+                            colors = ButtonDefaults.buttonColors(containerColor = P.c.accent, contentColor = P.c.onAccent)) { Text("Recoger") }
                         else -> Text("Pendiente", color = P.c.muted)
                     }
                 }
             }
         }
-        item { Text("Se renuevan cada día a medianoche.", color = P.c.muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 4.dp)) }
+        item { Text("Se renuevan cada día a medianoche.", color = P.c.muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 0.dp)) }
 
-        item { SectionTitle("Logros · ${achievements.size}/${Gamification.achievements.size}") }
+        item { SectionTitle("Logros, ${achievements.size} de ${Gamification.achievements.size}") }
         val list = Gamification.achievements.sortedBy { it.id in achievements }
         items(list, key = { "a" + it.id }) { a ->
             val got = a.id in achievements
             val prog = remember(tick) { Pet.progress(ctx, a.id) }
-            Panel(Modifier.padding(bottom = 10.dp)) {
+            Panel {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(P.c.surface2), contentAlignment = Alignment.Center) {
-                        Text(a.emoji, fontSize = 22.sp, modifier = Modifier.alpha(if (got) 1f else 0.45f))
-                    }
+                    Glyph(glyphOf(a.emoji), 28.dp, if (got) P.c.accent else P.c.muted)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(a.desc, color = P.c.text, style = MaterialTheme.typography.titleMedium)
-                        Text(if (got) "Conseguido · ${Shop.packFor(a.id).label.lowercase()}" else "Premio: 🎴 ${Shop.packFor(a.id).label.lowercase()}",
+                        Text(if (got) "Conseguido, ${Shop.packFor(a.id).label.lowercase()}" else "Da un ${Shop.packFor(a.id).label.lowercase()}",
                             color = if (got) P.c.accent else P.c.muted, style = MaterialTheme.typography.bodyMedium)
                         if (!got && prog > 0f) { Spacer(Modifier.height(6.dp)); Bar(prog, P.c.accent, height = 4.dp) }
                     }
@@ -458,7 +454,7 @@ private fun MissionsSection() {
         }
         item {
             Text("Además: un ${Shop.PACK_CHALLENGE.label.lowercase()} por cada reto superado y un ${Shop.PACK_LEVEL.label.lowercase()} al subir de nivel.",
-                color = P.c.muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
+                color = P.c.muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 0.dp, vertical = 8.dp))
             Spacer(Modifier.height(20.dp))
         }
     }
@@ -472,24 +468,6 @@ fun moodColor(m: Mood): Color = when (m) {
     Mood.SICK -> P.c.danger
 }
 
-/** Tarjeta pequeña de la mascota para la pantalla Hoy. */
+/** Color de la rareza para texto: sobre fondo claro se oscurece para que se lea. */
 @Composable
-fun PetCard(onClick: () -> Unit) {
-    val ctx = LocalContext.current
-    val state by rememberPetState()
-    val look = remember(Ui.tick) { Pet.look(ctx) }
-    val s = state ?: return
-    Panel(onClick = onClick) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            PetView(s.mood, look, 76.dp)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text("${Store.get(ctx).petName} · ${s.mood.label}", color = P.c.text, style = MaterialTheme.typography.titleMedium)
-                Text(s.mood.phrase, color = P.c.muted, style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.height(8.dp))
-                Bar(s.health / 100f, moodColor(s.mood), height = 5.dp)
-            }
-        }
-    }
-}
-
+fun rarityText(r: Rarity): Color = Color(r.color).let { if (P.c.dark) it else androidx.compose.ui.graphics.lerp(it, Color.Black, 0.5f) }
