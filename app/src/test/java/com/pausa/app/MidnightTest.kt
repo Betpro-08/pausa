@@ -1,0 +1,81 @@
+package com.pausa.app
+
+import android.app.AppOpsManager
+import android.app.usage.UsageEvents.Event
+import android.app.usage.UsageStatsManager
+import android.content.Context
+import android.os.Process
+import androidx.test.core.app.ApplicationProvider
+import com.pausa.app.data.UsageRepo
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowUsageStatsManager.EventBuilder
+import java.time.LocalDate
+
+/** Uso que cruza la medianoche. Se mira «ayer» y «anteayer» para que el resultado no dependa de la hora de la prueba. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class MidnightTest {
+    private val ctx: Context = ApplicationProvider.getApplicationContext()
+    private val before = LocalDate.now().minusDays(2)
+    private val after = LocalDate.now().minusDays(1)
+    private val midnight = UsageRepo.startOf(after)
+    private val min = 60_000L
+
+    @Before fun permission() {
+        shadowOf(ctx.getSystemService(AppOpsManager::class.java)).setMode(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), ctx.packageName, AppOpsManager.MODE_ALLOWED)
+        UsageRepo.invalidate()
+    }
+
+    /** [at] en minutos respecto a la medianoche (negativo = antes); [ms] milisegundos de más. */
+    private fun ev(at: Long, type: Int, pkg: String = "com.app", cls: String? = "Main", ms: Long = 0) {
+        val b = EventBuilder.buildEvent().setPackage(pkg).setTimeStamp(midnight + at * min + ms).setEventType(type)
+        if (cls != null) b.setClass(cls)
+        shadowOf(ctx.getSystemService(UsageStatsManager::class.java)).addEvent(b.build())
+    }
+
+    private fun minutes(d: LocalDate) = UsageRepo.compute(ctx, d).totalMs / min
+
+    /** El fallo: pasas a otra pantalla de la app, Android para la anterior después, y se dejaba de contar. */
+    @Test fun secondScreenKeepsCountingAcrossMidnight() {
+        ev(-20, Event.ACTIVITY_RESUMED, cls = "Main")
+        ev(-15, Event.ACTIVITY_PAUSED, cls = "Main")
+        ev(-15, Event.ACTIVITY_RESUMED, cls = "Video", ms = 50)
+        ev(-15, Event.ACTIVITY_STOPPED, cls = "Main", ms = 600)
+        ev(25, Event.ACTIVITY_PAUSED, cls = "Video")
+        assertEquals("después de las 00:00", 25L, minutes(after))
+        assertEquals("antes de las 00:00", 19L, minutes(before))      // 20 min menos los 50 ms del cambio
+    }
+
+    /** Igual cuando las dos pantallas son del mismo tipo (de un chat o un vídeo a otro). */
+    @Test fun sameKindOfScreen() {
+        ev(-15, Event.ACTIVITY_RESUMED); ev(-10, Event.ACTIVITY_PAUSED)
+        ev(-10, Event.ACTIVITY_RESUMED, ms = 50); ev(-10, Event.ACTIVITY_STOPPED, ms = 600)
+        ev(25, Event.ACTIVITY_PAUSED)
+        assertEquals(25L, minutes(after))
+    }
+
+    /** Una película empezada más de tres horas antes, sin ningún evento en medio. */
+    @Test fun longSessionStartedEarlyInTheEvening() {
+        ev(-240, Event.ACTIVITY_RESUMED)
+        ev(30, Event.ACTIVITY_PAUSED)
+        assertEquals(30L, minutes(after))
+        assertEquals(240L, minutes(before))
+    }
+
+    /** Y no se cuenta de más: ni con la pantalla apagada ni en el escritorio ni si ya habías salido. */
+    @Test fun stopsWhenYouLeave() {
+        ev(-30, Event.ACTIVITY_RESUMED); ev(-10, Event.SCREEN_NON_INTERACTIVE, "android", null)
+        ev(-10, Event.ACTIVITY_PAUSED, ms = 200); ev(-10, Event.ACTIVITY_STOPPED, ms = 400)
+        assertEquals(0L, minutes(after)); assertEquals(20L, minutes(before))
+        ev(5, Event.ACTIVITY_RESUMED); ev(8, Event.ACTIVITY_PAUSED); ev(8, Event.ACTIVITY_STOPPED, ms = 500)
+        ev(8, Event.ACTIVITY_RESUMED, "com.otra", "X"); ev(10, Event.SCREEN_NON_INTERACTIVE, "android", null)
+        assertEquals(5L, minutes(after))
+        assertEquals(1, UsageRepo.compute(ctx, after).app("com.app")!!.opens)
+    }
+}

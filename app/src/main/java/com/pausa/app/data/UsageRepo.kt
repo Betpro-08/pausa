@@ -15,6 +15,8 @@ import java.time.ZoneId
  */
 object UsageRepo {
     private const val HOUR = 3_600_000L
+    /** Cuánto se mira hacia atrás para saber qué app estaba abierta al llegar las 00:00. */
+    private const val LOOKBACK = 12 * HOUR
     private val zone: ZoneId get() = ZoneId.systemDefault()
 
     private val pastCache = HashMap<Long, DayStats>()
@@ -84,6 +86,7 @@ object UsageRepo {
         val apps = HashMap<String, AppStat>()
         val hourly = LongArray(24)
         var cur: String? = null
+        var curScreen: String? = null
         var curStart = 0L
         var lastFg: String? = null
         var keyguard = 0
@@ -110,7 +113,7 @@ object UsageRepo {
             cur = null
         }
 
-        val events = usm.queryEvents(dayStart - 3 * HOUR, end)
+        val events = usm.queryEvents(dayStart - LOOKBACK, end)
         val e = UsageEvents.Event()
         while (events.hasNextEvent()) {
             events.getNextEvent(e)
@@ -122,11 +125,14 @@ object UsageRepo {
                         close(t); lastFg = pkg
                     } else {
                         if (cur != pkg) { close(t); cur = pkg; curStart = t }
+                        curScreen = e.className
                         if (lastFg != pkg && t >= dayStart) apps.getOrPut(pkg) { AppStat(pkg) }.opens++
                         lastFg = pkg
                     }
                 }
-                UsageEvents.Event.MOVE_TO_BACKGROUND, 23 /* ACTIVITY_STOPPED */ -> if (pkg == cur) close(t)
+                // Solo cuenta la pausa de la pantalla que se está viendo. ACTIVITY_STOPPED no sirve: al pasar de una
+                // pantalla a otra de la misma app llega tarde, con la nueva ya abierta, y cortaba la cuenta.
+                UsageEvents.Event.MOVE_TO_BACKGROUND -> if (pkg == cur && e.className == curScreen) close(t)
                 UsageEvents.Event.SCREEN_NON_INTERACTIVE, 26 /* DEVICE_SHUTDOWN */ -> { close(t); lastFg = null }
                 UsageEvents.Event.KEYGUARD_HIDDEN -> if (t >= dayStart) {
                     keyguard++; if (firstPickup == null) firstPickup = t
