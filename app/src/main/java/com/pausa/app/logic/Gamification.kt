@@ -100,6 +100,7 @@ object Gamification {
             return
         }
         if (!UsageRepo.hasPermission(ctx)) return
+        repairNights(ctx, st, last)
         var d = maxOf(last.plusDays(1), today.minusDays(10))
         while (d.isBefore(today)) {
             closeDay(ctx, st, d)
@@ -107,6 +108,32 @@ object Gamification {
             d = d.plusDays(1)
         }
         updateChallenges(ctx)
+    }
+
+    /**
+     * 1.9.1 contaba de más si una app se abría sola con el móvil bloqueado. Una sola vez: corrige los últimos días
+     * guardados y, si alguno sí cumplía el objetivo, devuelve sus puntos y la racha.
+     */
+    private fun repairNights(ctx: Context, st: Store, last: LocalDate) {
+        if (st.flag("nights_fixed")) return
+        st.setFlag("nights_fixed")
+        fun met(d: LocalDate) = st.loadDay(d.toString(), 0L)?.let { it.totalMs <= (st.dayGoal(d.toString()) ?: st.goalMs) }
+        var back = 0
+        for (i in 0 until UsageRepo.RECENT_DAYS) {
+            val d = last.minusDays(i)
+            if (d.isBefore(LocalDate.now().minusDays(UsageRepo.RECENT_DAYS))) break
+            val old = st.loadDay(d.toString(), 0L) ?: continue
+            val live = UsageRepo.compute(ctx, d)
+            if (live.totalMs == 0L || live.totalMs >= old.totalMs) continue
+            val before = met(d)
+            st.saveDay(d.toString(), live, st.dayGoal(d.toString()) ?: st.goalMs)
+            if (before == false && met(d) == true) back++
+        }
+        if (back == 0) return
+        addPoints(ctx, PTS_GOAL * back)
+        val run = generateSequence(last) { it.minusDays(1) }.take(60).takeWhile { met(it) == true }.count()
+        st.streak = maxOf(st.streak, run)
+        st.bestStreak = maxOf(st.bestStreak, st.streak)
     }
 
     private fun closeDay(ctx: Context, st: Store, date: LocalDate) {

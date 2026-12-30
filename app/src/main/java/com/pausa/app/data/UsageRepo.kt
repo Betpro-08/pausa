@@ -17,18 +17,24 @@ object UsageRepo {
     private const val HOUR = 3_600_000L
     /** Cuánto se mira hacia atrás para saber qué app estaba abierta al llegar las 00:00. */
     private const val LOOKBACK = 12 * HOUR
+    /** Android guarda los eventos alrededor de una semana; estos días seguro que están enteros. */
+    const val RECENT_DAYS = 5L
     private val zone: ZoneId get() = ZoneId.systemDefault()
 
     private val pastCache = HashMap<Long, DayStats>()
 
     /** Apps cuyo tiempo no cuenta para el tiempo de pantalla (se pueden seguir limitando). */
     val notCounted = setOf("com.anthropic.claude")
+    /** Las que solo se conocen por su nombre: «Moto Unplugged» es la de desconexión de Motorola y se abre sola. */
+    private val notCountedNames = setOf("Moto Unplugged")
+
+    private fun skips(ctx: Context, pkg: String) = pkg in notCounted || Apps.label(ctx, pkg) in notCountedNames
 
     /** Quita de un día guardado el tiempo de las apps que no cuentan. */
-    private fun stripped(d: DayStats): DayStats {
-        val out = d.apps.filter { it.pkg in notCounted }
+    private fun stripped(ctx: Context, d: DayStats): DayStats {
+        val out = d.apps.filter { skips(ctx, it.pkg) }
         if (out.isEmpty()) return d
-        val apps = d.apps.filter { it.pkg !in notCounted }
+        val apps = d.apps.filter { it !in out }
         return DayStats(d.dayStart, apps.sumOf { it.ms }, d.pickups, apps.sumOf { it.opens }, apps, d.hourly, d.firstPickupAt)
     }
     private var todayCache: DayStats? = null
@@ -64,10 +70,12 @@ object UsageRepo {
         if (date == LocalDate.now()) return today(ctx)
         val start = startOf(date)
         pastCache[start]?.let { return it }
-        val stored = Store.get(ctx).loadDay(date.toString(), start)?.let(::stripped)
+        val stored = Store.get(ctx).loadDay(date.toString(), start)?.let { stripped(ctx, it) }
         val live = if (hasPermission(ctx)) compute(ctx, date) else DayStats.empty(start)
         // Si el sistema ya borró los eventos, nos quedamos con lo guardado.
-        val best = if (stored != null && stored.totalMs >= live.totalMs) stored else live
+        // En los últimos días aún están todos, y manda lo que dicen ellos.
+        val recent = !date.isBefore(LocalDate.now().minusDays(RECENT_DAYS))
+        val best = if (stored != null && stored.totalMs >= live.totalMs && !(recent && live.totalMs > 0)) stored else live
         if (best.totalMs > 0 || stored != null) pastCache[start] = best
         return best
     }
@@ -81,7 +89,7 @@ object UsageRepo {
         val usm = ctx.getSystemService(UsageStatsManager::class.java)
         val now = System.currentTimeMillis()
         val end = minOf(now, dayEnd)
-        val ignore = Apps.ignored(ctx) + notCounted
+        val ignore = Apps.ignored(ctx)
 
         val apps = HashMap<String, AppStat>()
         val hourly = LongArray(24)
@@ -89,6 +97,9 @@ object UsageRepo {
         var curScreen: String? = null
         var curStart = 0L
         var lastFg: String? = null
+        // Solo cuenta con la pantalla encendida y el móvil desbloqueado: el sistema abre apps a oscuras o sobre el bloqueo.
+        var lit = true
+        var locked = false
         var keyguard = 0
         var screenOn = 0
         var firstPickup: Long? = null
@@ -109,8 +120,22 @@ object UsageRepo {
 
         fun close(t: Long) {
             val c = cur ?: return
-            addSpan(c, curStart, t)
+            if (lit && !locked) addSpan(c, curStart, t)
             cur = null
+        }
+
+        fun countOpen(pkg: String, t: Long) {
+            if (lastFg != pkg && t >= dayStart) apps.getOrPut(pkg) { AppStat(pkg) }.opens++
+            lastFg = pkg
+        }
+
+        /** Se enciende, se apaga, se bloquea o se desbloquea: lo que haya delante empieza o deja de contar. */
+        fun visibility(t: Long, nowLit: Boolean, nowLocked: Boolean) {
+            val was = lit && !locked
+            val c = cur
+            if (was && c != null) addSpan(c, curStart, t)
+            lit = nowLit; locked = nowLocked
+            if (c != null) { curStart = t; if (!was && lit && !locked) countOpen(c, t) }
         }
 
         val events = usm.queryEvents(dayStart - LOOKBACK, end)
@@ -121,24 +146,27 @@ object UsageRepo {
             val pkg = e.packageName ?: continue
             when (e.eventType) {
                 UsageEvents.Event.MOVE_TO_FOREGROUND -> { // == ACTIVITY_RESUMED
-                    if (pkg in ignore) {
+                    if (pkg in ignore || skips(ctx, pkg)) {
                         close(t); lastFg = pkg
                     } else {
                         if (cur != pkg) { close(t); cur = pkg; curStart = t }
                         curScreen = e.className
-                        if (lastFg != pkg && t >= dayStart) apps.getOrPut(pkg) { AppStat(pkg) }.opens++
-                        lastFg = pkg
+                        if (lit && !locked) countOpen(pkg, t)
                     }
                 }
                 // Solo cuenta la pausa de la pantalla que se está viendo. ACTIVITY_STOPPED no sirve: al pasar de una
                 // pantalla a otra de la misma app llega tarde, con la nueva ya abierta, y cortaba la cuenta.
                 UsageEvents.Event.MOVE_TO_BACKGROUND -> if (pkg == cur && e.className == curScreen) close(t)
-                UsageEvents.Event.SCREEN_NON_INTERACTIVE, 26 /* DEVICE_SHUTDOWN */ -> { close(t); lastFg = null }
-                UsageEvents.Event.KEYGUARD_HIDDEN -> if (t >= dayStart) {
-                    keyguard++; if (firstPickup == null) firstPickup = t
+                23 /* ACTIVITY_STOPPED */ -> if ((!lit || locked) && pkg == cur && e.className == curScreen) cur = null
+                UsageEvents.Event.SCREEN_NON_INTERACTIVE, 26 /* DEVICE_SHUTDOWN */ -> { close(t); lit = false; lastFg = null }
+                UsageEvents.Event.KEYGUARD_SHOWN -> visibility(t, lit, true)
+                UsageEvents.Event.KEYGUARD_HIDDEN -> {
+                    visibility(t, true, false)
+                    if (t >= dayStart) { keyguard++; if (firstPickup == null) firstPickup = t }
                 }
-                UsageEvents.Event.SCREEN_INTERACTIVE -> if (t >= dayStart) {
-                    screenOn++
+                UsageEvents.Event.SCREEN_INTERACTIVE -> {
+                    visibility(t, true, locked)
+                    if (t >= dayStart) screenOn++
                 }
             }
         }

@@ -73,9 +73,48 @@ class MidnightTest {
         ev(-30, Event.ACTIVITY_RESUMED); ev(-10, Event.SCREEN_NON_INTERACTIVE, "android", null)
         ev(-10, Event.ACTIVITY_PAUSED, ms = 200); ev(-10, Event.ACTIVITY_STOPPED, ms = 400)
         assertEquals(0L, minutes(after)); assertEquals(20L, minutes(before))
-        ev(5, Event.ACTIVITY_RESUMED); ev(8, Event.ACTIVITY_PAUSED); ev(8, Event.ACTIVITY_STOPPED, ms = 500)
+        ev(5, Event.SCREEN_INTERACTIVE, "android", null); ev(5, Event.ACTIVITY_RESUMED); ev(8, Event.ACTIVITY_PAUSED); ev(8, Event.ACTIVITY_STOPPED, ms = 500)
         ev(8, Event.ACTIVITY_RESUMED, "com.otra", "X"); ev(10, Event.SCREEN_NON_INTERACTIVE, "android", null)
         assertEquals(5L, minutes(after))
         assertEquals(1, UsageRepo.compute(ctx, after).app("com.app")!!.opens)
+    }
+
+    /** La captura del 30/12: una app del sistema se abre sola con el móvil bloqueado y a oscuras. */
+    @Test fun appOpenedInTheDarkDoesNotCount() {
+        ev(38, Event.SCREEN_NON_INTERACTIVE, "android", null); ev(38, Event.KEYGUARD_SHOWN, "android", null)
+        ev(40, Event.ACTIVITY_RESUMED, "com.motorola.x", "Dream")
+        ev(399, Event.ACTIVITY_STOPPED, "com.motorola.x", "Dream")
+        ev(648, Event.SCREEN_INTERACTIVE, "android", null)
+        ev(648, Event.ACTIVITY_RESUMED, ms = 100); ev(648, Event.KEYGUARD_HIDDEN, "android", null, 300)
+        ev(658, Event.ACTIVITY_PAUSED, ms = 300)
+        val d = UsageRepo.compute(ctx, after)
+        assertEquals(null, d.app("com.motorola.x"))
+        assertEquals("lo que abres al desbloquear sí", 10L, d.totalMs / min)
+        assertEquals(1, d.app("com.app")!!.opens)
+    }
+
+    /** Con la pantalla encendida pero bloqueada (reloj de noche, protector) tampoco. */
+    @Test fun appOverLockScreenDoesNotCount() {
+        ev(30, Event.KEYGUARD_SHOWN, "android", null); ev(30, Event.SCREEN_INTERACTIVE, "android", null, 100)
+        ev(40, Event.ACTIVITY_RESUMED, "com.motorola.x", "Dream"); ev(399, Event.ACTIVITY_PAUSED, "com.motorola.x", "Dream")
+        assertEquals(0L, minutes(after))
+    }
+
+    /** Un día guardado con la noche de más se corrige y devuelve la racha y los puntos, una sola vez. */
+    @Test fun wrongNightGivesStreakBack() {
+        val st = com.pausa.app.data.Store.get(ctx); st.resetAll(); st.goalMinutes = 180
+        fun day(m: Long) = com.pausa.app.data.DayStats(0L, m * min, 5, 5, listOf(com.pausa.app.data.AppStat("com.app", m * min, 5)), LongArray(24), null)
+        for (i in 2..4) st.saveDay(LocalDate.now().minusDays(i.toLong()).toString(), day(100), st.goalMs)
+        st.saveDay(after.toString(), day(400), st.goalMs)
+        st.lastEvaluated = after.toString(); st.streak = 0; st.bestStreak = 3
+        val pts = st.points
+        ev(600, Event.ACTIVITY_RESUMED); ev(640, Event.ACTIVITY_PAUSED)
+        com.pausa.app.logic.Gamification.evaluate(ctx)
+        assertEquals(4, st.streak); assertEquals(4, st.bestStreak)
+        assertEquals(40 * min, UsageRepo.day(ctx, after).totalMs)
+        val once = st.points
+        org.junit.Assert.assertTrue(once > pts)
+        com.pausa.app.logic.Gamification.evaluate(ctx)
+        assertEquals(once, st.points); assertEquals(4, st.streak)
     }
 }
