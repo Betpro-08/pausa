@@ -6,6 +6,7 @@ import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.os.Build
 import android.os.Process
+import com.pausa.app.logic.Blocker
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -19,6 +20,9 @@ object UsageRepo {
     private const val LOOKBACK = 12 * HOUR
     /** Android guarda los eventos alrededor de una semana; estos días seguro que están enteros. */
     const val RECENT_DAYS = 5L
+    /** Lo que puede tardar Pausa en ponerse encima de una app recién abierta. */
+    private const val GATE_DELAY = 10_000L
+    private val OVERLAYS = setOf("com.pausa.app.ui.GateActivity", "com.pausa.app.ui.BlockActivity")
     private val zone: ZoneId get() = ZoneId.systemDefault()
 
     private val pastCache = HashMap<Long, DayStats>()
@@ -96,7 +100,11 @@ object UsageRepo {
         var cur: String? = null
         var curScreen: String? = null
         var curStart = 0L
-        var lastFg: String? = null
+        // Aperturas: volver antes de un minuto es seguir en la misma, igual que en la pantalla de aperturas.
+        var openPkg: String? = null
+        var openAt = 0L
+        var openCounted = false
+        val leftAt = HashMap<String, Long>()
         // Solo cuenta con la pantalla encendida y el móvil desbloqueado: el sistema abre apps a oscuras o sobre el bloqueo.
         var lit = true
         var locked = false
@@ -124,9 +132,26 @@ object UsageRepo {
             cur = null
         }
 
+        fun leave(t: Long) {
+            openPkg?.let { leftAt[it] = t }
+            openPkg = null
+        }
+
         fun countOpen(pkg: String, t: Long) {
-            if (lastFg != pkg && t >= dayStart) apps.getOrPut(pkg) { AppStat(pkg) }.opens++
-            lastFg = pkg
+            if (openPkg == pkg) return
+            leave(t)
+            val l = leftAt[pkg]
+            openCounted = t >= dayStart && (l == null || t - l > Blocker.LEAVE_GRACE)
+            if (openCounted) apps.getOrPut(pkg) { AppStat(pkg) }.opens++
+            openPkg = pkg; openAt = t
+        }
+
+        /** Sale la pantalla de aperturas o la de pausa: ese intento no cuenta; si al final entras, contará entonces. */
+        fun stopped(t: Long) {
+            val p = openPkg ?: return
+            if (openCounted && t - openAt < GATE_DELAY) apps[p]?.let { it.opens-- }
+            leftAt.remove(p)
+            openPkg = null
         }
 
         /** Se enciende, se apaga, se bloquea o se desbloquea: lo que haya delante empieza o deja de contar. */
@@ -135,6 +160,7 @@ object UsageRepo {
             val c = cur
             if (was && c != null) addSpan(c, curStart, t)
             lit = nowLit; locked = nowLocked
+            if (was && !(lit && !locked)) leave(t)
             if (c != null) { curStart = t; if (!was && lit && !locked) countOpen(c, t) }
         }
 
@@ -146,8 +172,9 @@ object UsageRepo {
             val pkg = e.packageName ?: continue
             when (e.eventType) {
                 UsageEvents.Event.MOVE_TO_FOREGROUND -> { // == ACTIVITY_RESUMED
-                    if (pkg in ignore || skips(ctx, pkg)) {
-                        close(t); lastFg = pkg
+                    if (pkg in ignore || Apps.isHelper(pkg) || skips(ctx, pkg)) {
+                        close(t)
+                        if (pkg == ctx.packageName && e.className in OVERLAYS) stopped(t) else leave(t)
                     } else {
                         if (cur != pkg) { close(t); cur = pkg; curStart = t }
                         curScreen = e.className
@@ -158,7 +185,7 @@ object UsageRepo {
                 // pantalla a otra de la misma app llega tarde, con la nueva ya abierta, y cortaba la cuenta.
                 UsageEvents.Event.MOVE_TO_BACKGROUND -> if (pkg == cur && e.className == curScreen) close(t)
                 23 /* ACTIVITY_STOPPED */ -> if ((!lit || locked) && pkg == cur && e.className == curScreen) cur = null
-                UsageEvents.Event.SCREEN_NON_INTERACTIVE, 26 /* DEVICE_SHUTDOWN */ -> { close(t); lit = false; lastFg = null }
+                UsageEvents.Event.SCREEN_NON_INTERACTIVE, 26 /* DEVICE_SHUTDOWN */ -> { close(t); leave(t); lit = false }
                 UsageEvents.Event.KEYGUARD_SHOWN -> visibility(t, lit, true)
                 UsageEvents.Event.KEYGUARD_HIDDEN -> {
                     visibility(t, true, false)

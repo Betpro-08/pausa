@@ -68,12 +68,15 @@ class GateActivity : ComponentActivity() {
                 GateContent(
                     label = label, pkg = pkg, left = left, max = max, per = per, expired = expired,
                     onOpen = {
-                        st.grantOpen(pkg, System.currentTimeMillis() + Blocker.sessionLength(per))
-                        com.pausa.app.logic.Gamification.unlock(this, "gate_1")
-                        packageManager.getLaunchIntentForPackage(pkg)?.let {
-                            startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        if (!isFinishing) {
+                            if (Blocker.open(this, pkg)) {
+                                com.pausa.app.logic.Gamification.unlock(this, "gate_1")
+                                packageManager.getLaunchIntentForPackage(pkg)?.let {
+                                    startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                }
+                                finish()
+                            } else render(Intent(i).putExtra("left", 0))   // se gastaron mientras esta pantalla esperaba
                         }
-                        finish()
                     },
                     onHome = { if (left > 0) renounce(); goHome() },
                     wait = if (st.gateWait > 0) st.gateWait else 0,

@@ -167,8 +167,11 @@ class Store private constructor(ctx: Context) {
     fun grantedToday(pkg: String): Int = p.getInt("granted_${LocalDate.now()}_$pkg", 0)
     fun sessionUntil(pkg: String): Long = p.getLong("sess_$pkg", 0L)
     fun setSessionUntil(pkg: String, until: Long) { p.edit().putLong("sess_$pkg", until).apply(); changed() }
+    /** Cuándo saliste de la app con la apertura en curso (0 = sigues dentro). */
+    fun leftAt(pkg: String): Long = p.getLong("left_$pkg", 0L)
+    fun setLeftAt(pkg: String, t: Long) { p.edit().putLong("left_$pkg", t).apply() }
     fun grantOpen(pkg: String, until: Long) {
-        p.edit().putInt("granted_${LocalDate.now()}_$pkg", grantedToday(pkg) + 1).putLong("sess_$pkg", until).apply()
+        p.edit().putInt("granted_${LocalDate.now()}_$pkg", grantedToday(pkg) + 1).putLong("sess_$pkg", until).remove("left_$pkg").apply()
         changed()
     }
 

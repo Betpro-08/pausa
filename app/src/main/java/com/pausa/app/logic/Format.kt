@@ -37,3 +37,9 @@ fun dayShort(d: Int): String = DayOfWeek.of(d).getDisplayName(TextStyle.SHORT, E
 fun dayName(d: DayOfWeek): String = d.getDisplayName(TextStyle.FULL, ES).replaceFirstChar { it.uppercase() }
 
 fun opensText(n: Int): String = if (n == 1) "1 apertura" else "$n aperturas"
+
+fun opensLeftText(left: Int, max: Int): String = when {
+    left <= 0 -> "Sin aperturas hasta mañana"
+    left == 1 -> "Queda 1 de $max aperturas"
+    else -> "Quedan $left de $max aperturas"
+}

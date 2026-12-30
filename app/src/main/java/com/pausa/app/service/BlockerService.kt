@@ -3,7 +3,9 @@ package com.pausa.app.service
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.app.KeyguardManager
+import android.content.BroadcastReceiver
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.PowerManager
@@ -40,8 +42,6 @@ class BlockerService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private val exec = Executors.newSingleThreadExecutor()
     @Volatile private var current: String? = null
-    /** Última app "real" en primer plano (para cerrar su apertura al salir). */
-    private var lastApp: String? = null
     private var lastShownPkg: String? = null
     private var lastShownAt = 0L
     /** Última vez que una ventana de Pausa pasó a primer plano. */
@@ -53,7 +53,7 @@ class BlockerService : AccessibilityService() {
             exec.execute {
                 try {
                     if (Gamification.checkFocus(this@BlockerService)) Notifier.flush(this@BlockerService)
-                    current?.let { evaluate(it) }
+                    if (inUse()) current?.let { evaluate(it) }
                     checkPet()
                 } catch (_: Exception) {}
             }
@@ -61,8 +61,30 @@ class BlockerService : AccessibilityService() {
         }
     }
 
+    /** Pantalla encendida y desbloqueada: a oscuras no se enseña ninguna pantalla. */
+    private fun inUse() = getSystemService(PowerManager::class.java)?.isInteractive != false &&
+        getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != true
+
+    /** Apagar la pantalla es salir de la app; al desbloquear se mira si la apertura sigue valiendo. */
+    private val screen = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            val pkg = current ?: return
+            if (i.action == Intent.ACTION_SCREEN_OFF) Blocker.left(this@BlockerService, pkg)
+            else if (inUse()) exec.execute { evaluate(pkg) }
+        }
+    }
+
+    /** ¿Es una pantalla de verdad? Los avisos flotantes, menús y teclados de otras apps no son «abrir» esa app. */
+    private fun isScreen(pkg: String, cls: String?): Boolean {
+        if (cls == null || !cls.startsWith("android.")) return true
+        return try { packageManager.getActivityInfo(android.content.ComponentName(pkg, cls), 0); true } catch (_: Exception) { false }
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
+        registerReceiver(screen, IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT)
+        })
         imes = try {
             getSystemService(InputMethodManager::class.java).enabledInputMethodList.map { it.packageName }.toSet()
         } catch (_: Exception) { emptySet() }
@@ -72,19 +94,14 @@ class BlockerService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
-        if (pkg in imes || pkg == "com.android.systemui") return
+        if (pkg in imes || Apps.isHelper(pkg)) return
+        val prev = current
+        if (pkg != prev && !isScreen(pkg, event.className?.toString())) return
         current = pkg
         if (pkg == packageName) ownShownAt = System.currentTimeMillis()
-
-        // Si sales de una app con una apertura en curso, la apertura termina al minuto.
-        val prev = lastApp
-        if (prev != null && prev != pkg) {
-            val st = Store.get(this)
-            val until = st.sessionUntil(prev)
-            val now = System.currentTimeMillis()
-            if (until > now + LEAVE_GRACE) st.setSessionUntil(prev, now + LEAVE_GRACE)
-        }
-        lastApp = pkg
+        // Has ido a otro sitio: si vuelves a la de antes, su pantalla tiene que salir al momento.
+        else if (pkg != lastShownPkg) lastShownPkg = null
+        if (prev != null && prev != pkg) Blocker.left(this, prev)
 
         if (pkg == packageName || pkg in Apps.ignored(this)) return
         exec.execute { evaluate(pkg) }
@@ -105,7 +122,8 @@ class BlockerService : AccessibilityService() {
             })
             return
         }
-        val gate = try { Blocker.gate(this, pkg) } catch (_: Exception) { null } ?: return
+        val gate = try { Blocker.gate(this, pkg) } catch (_: Exception) { return }
+        if (gate == null) { if (current == pkg) Blocker.back(this, pkg); return }
         show(pkg, Intent(this, GateActivity::class.java).apply {
             putExtra("pkg", pkg)
             putExtra("left", gate.left)
@@ -237,14 +255,13 @@ class BlockerService : AccessibilityService() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        try { unregisterReceiver(screen) } catch (_: Exception) {}
         removeIsland()
         exec.shutdown()
         super.onDestroy()
     }
 
     companion object {
-        const val LEAVE_GRACE = 60_000L
-
         fun isEnabled(ctx: Context): Boolean {
             val s = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
             return s.split(':').any { it.startsWith(ctx.packageName + "/") }

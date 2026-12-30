@@ -16,6 +16,10 @@ object Apps {
     private var ignoredCache: Set<String>? = null
     private var launchableCache: List<AppInfo>? = null
 
+    /** Ventanas del sistema que salen encima de una app sin que salgas de ella: permisos, compartir, elegir foto. */
+    fun isHelper(pkg: String) = pkg == "com.android.systemui" || pkg == "android" || pkg == "com.android.intentresolver" ||
+        "permissioncontroller" in pkg || "packageinstaller" in pkg || "providers.media" in pkg
+
     /** Apps que nunca cuentan como uso (launcher, interfaz del sistema, la propia Pausa). */
     fun ignored(ctx: Context): Set<String> {
         ignoredCache?.let { return it }

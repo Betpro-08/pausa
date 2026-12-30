@@ -27,7 +27,8 @@ object Persuade {
         try {
             val s = UsageRepo.today(ctx)
             val app = s.app(pkg)
-            if (app != null && app.opens > 0) personal += "Hoy ya has abierto $label ${app.opens} ${veces(app.opens)}."
+            val opened = st.grantedToday(pkg)   // el intento de ahora no cuenta
+            if (opened > 0) personal += "Hoy ya has abierto $label $opened ${veces(opened)}."
             if (app != null && app.ms >= 4 * 60_000L) {
                 val pages = app.ms / 120_000L
                 personal += "Llevas ${fmtDur(app.ms)} en $label hoy. Con ese tiempo podrías haber leído unas $pages páginas."

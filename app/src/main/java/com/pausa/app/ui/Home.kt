@@ -195,11 +195,13 @@ fun HomeScreen(onOpenApp: (String) -> Unit, onSettings: () -> Unit, onGoFocus: (
         if (list.isEmpty()) item { Panel { Text("Aún no has usado ninguna app hoy. Aparecerán aquí en cuanto abras una.", color = P.c.muted) } }
         items(list, key = { it.pkg }) { a ->
             val lim = st.limitFor(a.pkg)
-            val limTxt = lim?.let { l ->
-                if (l.opens > 0) ", quedan ${maxOf(0, l.opens - st.grantedToday(l.pkg))} de ${l.opens}"
-                else if (l.minutes > 0) ", límite de ${fmtDur(l.minutes * 60_000L)}" else ""
-            } ?: ""
-            AppRow(a.pkg, Apps.label(ctx, a.pkg), com.pausa.app.logic.opensText(a.opens) + limTxt, a.ms.toFloat() / maxMs, fmtDur(a.ms)) { onOpenApp(a.pkg) }
+            // con aperturas limitadas solo se dice lo que queda: dos cuentas juntas confundían
+            val sub = when {
+                lim != null && lim.opens > 0 -> com.pausa.app.logic.opensLeftText(lim.opens - st.grantedToday(lim.pkg), lim.opens)
+                lim != null && lim.minutes > 0 -> com.pausa.app.logic.opensText(a.opens) + ", límite de ${fmtDur(lim.minutes * 60_000L)}"
+                else -> com.pausa.app.logic.opensText(a.opens)
+            }
+            AppRow(a.pkg, Apps.label(ctx, a.pkg), sub, a.ms.toFloat() / maxMs, fmtDur(a.ms)) { onOpenApp(a.pkg) }
         }
         item { Spacer(Modifier.height(24.dp)) }
     }

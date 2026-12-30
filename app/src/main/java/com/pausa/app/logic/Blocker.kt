@@ -87,11 +87,40 @@ object Blocker {
         val now = System.currentTimeMillis()
         if (st.snoozeUntil(pkg) > now) return null
         val until = st.sessionUntil(pkg)
-        if (until > now) return null
+        if (sessionActive(st, pkg, now)) return null
         val granted = st.grantedToday(pkg)
         // "expired": la apertura acaba de terminar por tiempo (en los últimos 10 min).
-        val expired = granted > 0 && until > 0 && now - until < 10 * 60_000L
+        val expired = granted > 0 && until > 0 && now - until in 0 until 10 * 60_000L
         return Gate(pkg, maxOf(0, limit.opens - granted), limit.opens, limit.perOpen, expired)
+    }
+
+    /** Si sales de una app y vuelves antes de esto, sigues en la misma apertura. */
+    const val LEAVE_GRACE = 60_000L
+
+    private fun sessionActive(st: Store, pkg: String, now: Long): Boolean {
+        val left = st.leftAt(pkg)
+        return st.sessionUntil(pkg) > now && (left == 0L || now - left <= LEAVE_GRACE)
+    }
+
+    /** Has salido de [pkg]: su apertura aguanta un minuto por si vuelves. */
+    fun left(ctx: Context, pkg: String, now: Long = System.currentTimeMillis()) {
+        val st = Store.get(ctx)
+        if (st.leftAt(pkg) == 0L && st.sessionUntil(pkg) > now) st.setLeftAt(pkg, now)
+    }
+
+    /** Has vuelto a tiempo a [pkg]: la apertura sigue con los minutos que le quedaban. */
+    fun back(ctx: Context, pkg: String, now: Long = System.currentTimeMillis()) {
+        val st = Store.get(ctx)
+        if (st.leftAt(pkg) != 0L && sessionActive(st, pkg, now)) st.setLeftAt(pkg, 0L)
+    }
+
+    /** Gasta una apertura al pulsar «Abrir». Devuelve false si ya no quedan. Pulsar dos veces solo gasta una. */
+    @Synchronized
+    fun open(ctx: Context, pkg: String): Boolean {
+        val g = gate(ctx, pkg) ?: return true
+        if (g.left <= 0) return false
+        Store.get(ctx).grantOpen(pkg, System.currentTimeMillis() + sessionLength(g.perOpen))
+        return true
     }
 
     /** Duración de una apertura nueva. Sin tope de minutos, dura hasta que sales de la app. */
