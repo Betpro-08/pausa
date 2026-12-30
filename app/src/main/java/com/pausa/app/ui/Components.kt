@@ -205,7 +205,7 @@ fun AppRow(pkg: String, title: String, sub: String, progress: Float?, right: Str
                 Text(title, style = MaterialTheme.typography.titleMedium, color = P.c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 if (right != null) Text(right, style = MaterialTheme.typography.bodyMedium, color = P.c.text)
             }
-            Text(sub, style = MaterialTheme.typography.bodyMedium, color = P.c.muted, maxLines = 1)
+            Text(sub, style = MaterialTheme.typography.bodyMedium, color = P.c.muted, maxLines = 2)
             if (progress != null) { Spacer(Modifier.height(6.dp)); Bar(progress, P.c.accent, height = 4.dp) }
         }
     }

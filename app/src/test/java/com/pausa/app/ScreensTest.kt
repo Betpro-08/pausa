@@ -346,7 +346,12 @@ class ScreensTest {
     }
 
     @Test fun app1() = app("app_hoy", 0)
-    @Test fun app1b() = app("app_hoy_2", 0, index = 4)
+    @Test fun app1b() {
+        val st = Store.get(ctx); val pkg = "com.zhiliaoapp.musically"; val now = System.currentTimeMillis()
+        st.limits = st.limits.map { if (it.pkg == pkg) it.copy(perOpen = 5) else it }
+        st.grantOpen(pkg, now + 180_000); st.setLeftAt(pkg, now)
+        app("app_hoy_2", 0, index = 4)
+    }
     @Test fun app2() { Store.get(ctx).coins = 420; app("app_mascota", 1) }
     @Test fun app3() = app("app_datos", 2)
     @Test fun app3b() = app("app_datos_2", 2, index = 6)

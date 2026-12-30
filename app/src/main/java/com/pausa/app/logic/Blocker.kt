@@ -94,24 +94,43 @@ object Blocker {
         return Gate(pkg, maxOf(0, limit.opens - granted), limit.opens, limit.perOpen, expired)
     }
 
-    /** Si sales de una app y vuelves antes de esto, sigues en la misma apertura. */
+    /** En las estadísticas y en las aperturas sin minutos, volver antes de esto es seguir en la misma. */
     const val LEAVE_GRACE = 60_000L
 
     private fun sessionActive(st: Store, pkg: String, now: Long): Boolean {
         val left = st.leftAt(pkg)
-        return st.sessionUntil(pkg) > now && (left == 0L || now - left <= LEAVE_GRACE)
+        val until = st.sessionUntil(pkg)
+        return when {
+            left == 0L -> until > now
+            until <= left -> false
+            now - left <= LEAVE_GRACE -> true
+            // con minutos el temporizador está en pausa hasta que vuelvas (los que sobran no pasan al día siguiente)
+            else -> timed(st, pkg) && dayOf(left) == dayOf(now)
+        }
     }
 
-    /** Has salido de [pkg]: su apertura aguanta un minuto por si vuelves. */
+    private fun timed(st: Store, pkg: String) = (st.limitFor(pkg)?.perOpen ?: 0) > 0
+    private fun dayOf(t: Long) = java.time.Instant.ofEpochMilli(t).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+
+    /** Lo que queda de una apertura en pausa (0 = no hay ninguna). */
+    fun pausedLeft(ctx: Context, pkg: String, now: Long = System.currentTimeMillis()): Long {
+        val st = Store.get(ctx)
+        val left = st.leftAt(pkg)
+        return if (left != 0L && timed(st, pkg) && sessionActive(st, pkg, now)) st.sessionUntil(pkg) - left else 0L
+    }
+
+    /** Has salido de [pkg]: el temporizador de su apertura se pausa. */
     fun left(ctx: Context, pkg: String, now: Long = System.currentTimeMillis()) {
         val st = Store.get(ctx)
         if (st.leftAt(pkg) == 0L && st.sessionUntil(pkg) > now) st.setLeftAt(pkg, now)
     }
 
-    /** Has vuelto a tiempo a [pkg]: la apertura sigue con los minutos que le quedaban. */
+    /** Has vuelto a [pkg]: el temporizador sigue con los minutos que le quedaban. */
     fun back(ctx: Context, pkg: String, now: Long = System.currentTimeMillis()) {
         val st = Store.get(ctx)
-        if (st.leftAt(pkg) != 0L && sessionActive(st, pkg, now)) st.setLeftAt(pkg, 0L)
+        val left = st.leftAt(pkg)
+        if (left == 0L || !sessionActive(st, pkg, now)) return
+        st.resume(pkg, st.sessionUntil(pkg) + if (timed(st, pkg)) maxOf(0L, now - left) else 0L)
     }
 
     /** Gasta una apertura al pulsar «Abrir». Devuelve false si ya no quedan. Pulsar dos veces solo gasta una. */

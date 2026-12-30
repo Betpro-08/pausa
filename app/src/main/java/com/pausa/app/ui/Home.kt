@@ -197,7 +197,8 @@ fun HomeScreen(onOpenApp: (String) -> Unit, onSettings: () -> Unit, onGoFocus: (
             val lim = st.limitFor(a.pkg)
             // con aperturas limitadas solo se dice lo que queda: dos cuentas juntas confundían
             val sub = when {
-                lim != null && lim.opens > 0 -> com.pausa.app.logic.opensLeftText(lim.opens - st.grantedToday(lim.pkg), lim.opens)
+                lim != null && lim.opens > 0 -> com.pausa.app.logic.opensLeftText(lim.opens - st.grantedToday(lim.pkg), lim.opens) +
+                    (Blocker.pausedLeft(ctx, lim.pkg).takeIf { it > 0 }?.let { "\nUna en pausa: quedan ${com.pausa.app.logic.fmtCountdown(it)}" } ?: "")
                 lim != null && lim.minutes > 0 -> com.pausa.app.logic.opensText(a.opens) + ", límite de ${fmtDur(lim.minutes * 60_000L)}"
                 else -> com.pausa.app.logic.opensText(a.opens)
             }

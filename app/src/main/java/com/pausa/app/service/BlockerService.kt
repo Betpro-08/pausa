@@ -107,6 +107,14 @@ class BlockerService : AccessibilityService() {
         exec.execute { evaluate(pkg) }
     }
 
+    /** Al acabarse el temporizador la pantalla sale en ese momento, sin esperar a la siguiente revisión. */
+    private val ended = Runnable { val pkg = current; if (pkg != null && inUse()) exec.execute { evaluate(pkg) } }
+    private fun watchEnd(pkg: String) {
+        handler.removeCallbacks(ended)
+        val left = Store.get(this).sessionUntil(pkg) - System.currentTimeMillis()
+        if (left in 1..3_600_000L) handler.postDelayed(ended, left + 50)
+    }
+
     private fun evaluate(pkg: String) {
         if (pkg == packageName || pkg in Apps.ignored(this)) return
         val reason = try {
@@ -123,7 +131,7 @@ class BlockerService : AccessibilityService() {
             return
         }
         val gate = try { Blocker.gate(this, pkg) } catch (_: Exception) { return }
-        if (gate == null) { if (current == pkg) Blocker.back(this, pkg); return }
+        if (gate == null) { if (current == pkg) { Blocker.back(this, pkg); watchEnd(pkg) }; return }
         show(pkg, Intent(this, GateActivity::class.java).apply {
             putExtra("pkg", pkg)
             putExtra("left", gate.left)
@@ -254,6 +262,7 @@ class BlockerService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onDestroy() {
+        current?.let { Blocker.left(this, it) }
         handler.removeCallbacksAndMessages(null)
         try { unregisterReceiver(screen) } catch (_: Exception) {}
         removeIsland()

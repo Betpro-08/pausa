@@ -235,7 +235,7 @@ fun LimitDialog(pkg: String, existing: AppLimit?, onDismiss: () -> Unit) {
                     Text("Tiempo por apertura", color = P.c.muted)
                     Text(if (perOpen.toInt() == 0) "Hasta que salgas de la app" else fmtDur(perOpen.toLong() * 60_000L), fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = P.c.text)
                     Slider(perOpen, { perOpen = it.toInt().toFloat() }, valueRange = 0f..60f)
-                    Text("Antes de abrirla verás cuántas aperturas te quedan y un botón «Abrir aplicación». Al acabarse el tiempo, volverás a esa pantalla.",
+                    Text("Antes de abrirla verás cuántas aperturas te quedan y un botón «Abrir aplicación». Si sales de la app, el tiempo se pausa. Al acabarse, volverás a esa pantalla.",
                         color = P.c.muted, style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(14.dp))
                 }

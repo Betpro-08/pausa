@@ -206,7 +206,7 @@ fun GateContent(
                 Text(
                     when {
                         left == 0 -> "Has usado las $max de hoy. Vuelven mañana."
-                        per > 0 -> "Cada apertura te da ${fmtDur(per * 60_000L)}. Al terminar, volverás a esta pantalla."
+                        per > 0 -> "Cada apertura te da ${fmtDur(per * 60_000L)} de uso. Si sales, el tiempo se pausa."
                         else -> "La apertura dura hasta que salgas de la app."
                     },
                     color = P.c.muted, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge

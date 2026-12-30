@@ -80,19 +80,31 @@ class OpensTest {
     }
 
     // ---------- límite ----------
-    @Test fun comingBackKeepsTheMinutes() {
+    /** 1.9.4: 5 min de uso. Sales a los 2, vuelves media hora después y te quedan 3. */
+    @Test fun timerPausesWhileYouAreOut() {
+        val noon = LocalDate.now().atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val min = 60_000L
+        st.grantOpen(ig, noon + 5 * min)
+        Blocker.left(ctx, ig, noon + 2 * min)
+        Blocker.left(ctx, ig, noon + 9 * min)                       // apagar la pantalla estando ya fuera no cambia nada
+        assertEquals(3 * min, Blocker.pausedLeft(ctx, ig, noon + 32 * min))
+        Blocker.back(ctx, ig, noon + 32 * min)
+        assertEquals(noon + 35 * min, st.sessionUntil(ig)); assertEquals(0L, st.leftAt(ig))
+        Blocker.left(ctx, ig, noon + 34 * min); Blocker.back(ctx, ig, noon + 60 * min)
+        assertEquals("queda 1 min", noon + 61 * min, st.sessionUntil(ig))
+        assertEquals(1, LocalDate.now().let { st.grantedToday(ig) })
+        // lo que sobra no pasa al día siguiente
+        Blocker.left(ctx, ig, noon + 60 * min + 1)
+        assertEquals(0L, Blocker.pausedLeft(ctx, ig, noon + 24 * 60 * min))
+    }
+
+    /** Sin minutos por apertura, dura hasta que sales más de un minuto. */
+    @Test fun untimedOpeningEndsWhenYouLeave() {
+        st.limits = listOf(AppLimit(ig, 0, 7, 0))
         val now = System.currentTimeMillis()
         assertTrue(Blocker.open(ctx, ig))
-        val until = st.sessionUntil(ig)
-        Blocker.left(ctx, ig, now - 40_000)
-        Blocker.back(ctx, ig, now)
-        assertEquals("la apertura conserva sus 5 min", until, st.sessionUntil(ig)); assertEquals(0L, st.leftAt(ig))
-        assertNull(Blocker.gate(ctx, ig))
-        st.setLeftAt(ig, now - 61_000)
-        val g = Blocker.gate(ctx, ig)
-        assertNotNull("más de un minuto fuera: se acabó", g)
-        assertFalse("no se te acabó el tiempo, saliste tú", g!!.expired)
-        assertEquals(6, g.left)
+        st.setLeftAt(ig, now - 40_000); assertNull(Blocker.gate(ctx, ig))
+        st.setLeftAt(ig, now - 61_000); assertFalse(Blocker.gate(ctx, ig)!!.expired)
     }
 
     @Test fun doubleTapSpendsOne() {
@@ -151,5 +163,28 @@ class OpensTest {
         ctx.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT)); settle()
         assertEquals(".ui.GateActivity", shown())
         s.onDestroy()
+    }
+
+    /** De principio a fin con el servicio: sale, vuelve, sigue sin pedir otra y salta al acabarse. */
+    @Test fun serviceResumesAndEndsOnTime() {
+        val s = service()
+        Blocker.open(ctx, ig); s.see(ig); s.see(home)
+        val now = System.currentTimeMillis()
+        // como si hubieras salido hace diez minutos con 1 s por gastar
+        st.setSessionUntil(ig, now - 600_000 + 1_000); st.setLeftAt(ig, now - 600_000)
+        shown(); s.see(ig)
+        assertNull("no pide otra apertura", shown()); assertEquals(0L, st.leftAt(ig))
+        Thread.sleep(1_100); ShadowLooper.idleMainLooper(1_200, java.util.concurrent.TimeUnit.MILLISECONDS); settle()
+        assertEquals(".ui.GateActivity", shown())
+        assertTrue(Blocker.gate(ctx, ig)!!.expired)
+        s.onDestroy()
+    }
+
+    /** Empezar a las 12:40:44 acaba a las 12:45:44, no a las 12:45. */
+    @Test fun fiveFullMinutes() {
+        val a = System.currentTimeMillis()
+        Blocker.open(ctx, ig)
+        val b = System.currentTimeMillis()
+        assertTrue(st.sessionUntil(ig) in a + 300_000..b + 300_000)
     }
 }
